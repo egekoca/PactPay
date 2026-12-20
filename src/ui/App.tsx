@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { PactPayLogo } from '../brand/PactPayLogo.tsx'
 import type { WalletSigner } from '../contracts/wallet.ts'
 import { api } from './api.ts'
+import { FlowHero } from './components/FlowHero.tsx'
 import { copy, type Language, type Phrases } from './copy.ts'
 import { MerchantConsole } from './MerchantConsole.tsx'
 import { PaymentRoom } from './PaymentRoom.tsx'
@@ -48,7 +49,7 @@ function JoinForm({
   return (
     <section className="card">
       <h1>{phrases.joinWithCode}</h1>
-      <label htmlFor="invite-code">{phrases.joinWithCode}</label>
+      <label htmlFor="invite-code">{phrases.inviteCodeLabel}</label>
       <input
         id="invite-code"
         value={code}
@@ -63,6 +64,40 @@ function JoinForm({
         </p>
       ) : null}
     </section>
+  )
+}
+
+const demoNodes = (phrases: Phrases) => [
+  { id: 'a', label: 'A', amount: '100', source: phrases.direct },
+  { id: 'b', label: 'B', amount: '100', source: phrases.converts },
+  { id: 'c', label: 'C', amount: '100', source: phrases.direct },
+]
+
+function JoinScreen({
+  phrases,
+  language,
+  onJoin,
+  message,
+}: {
+  phrases: Phrases
+  language: string
+  onJoin: (code: string) => void
+  message: string
+}) {
+  return (
+    <>
+      <FlowHero
+        phrases={phrases}
+        language={language}
+        unit="USDC"
+        total="300"
+        nodes={demoNodes(phrases)}
+        settled={false}
+      />
+      <div className="sheet">
+        <JoinForm phrases={phrases} onJoin={onJoin} message={message} />
+      </div>
+    </>
   )
 }
 
@@ -112,9 +147,12 @@ export function App({ wallet, initialCode }: AppProps) {
             wallet={wallet}
           />
         ) : (
-          <div className="sheet">
-            <JoinForm phrases={phrases} onJoin={(code) => void join(code)} message={message} />
-          </div>
+          <JoinScreen
+            phrases={phrases}
+            language={language}
+            onJoin={(code) => void join(code)}
+            message={message}
+          />
         )}
       </main>
     </div>

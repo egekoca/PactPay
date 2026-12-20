@@ -1,0 +1,103 @@
+import { AuroraField } from '../../brand/aurora/AuroraField.tsx'
+import type { Phrases } from '../copy.ts'
+import { formatAmount } from '../format.ts'
+
+export type FlowNode = Readonly<{ id: string; label: string; amount: string; source: string }>
+export type FlowHeroProps = {
+  phrases: Phrases
+  language: string
+  unit: string
+  total: string
+  nodes: readonly FlowNode[]
+  settled: boolean
+}
+
+const rows = [64, 148, 232]
+const curves = [
+  'M 104 64 C 236 64, 268 148, 372 148',
+  'M 104 148 L 372 148',
+  'M 104 232 C 236 232, 268 148, 372 148',
+]
+
+function Wire({ path, index, settled }: { path: string; index: number; settled: boolean }) {
+  return (
+    <g>
+      <path className="wire" d={path} />
+      <path
+        className={settled ? 'wire pulse settled' : 'wire pulse'}
+        d={path}
+        style={{ animationDelay: `${index * 0.45}s` }}
+      />
+    </g>
+  )
+}
+
+function Node({
+  node,
+  top,
+  language,
+  unit,
+}: {
+  node: FlowNode
+  top: number
+  language: string
+  unit: string
+}) {
+  return (
+    <g className="flowNode" style={{ animationDelay: `${top * 0.002}s` }}>
+      <circle className="flowDot" cx="64" cy={top} r="26" />
+      <text className="flowInitial" x="64" y={top + 6} textAnchor="middle">
+        {node.label.slice(0, 1).toLocaleUpperCase('tr')}
+      </text>
+      <text className="flowAmount" x="104" y={top - 4}>
+        {`${formatAmount(node.amount, language)} ${unit}`}
+      </text>
+      <text className="flowSource" x="104" y={top + 16}>
+        {node.source}
+      </text>
+    </g>
+  )
+}
+
+export function FlowHero({ phrases, language, unit, total, nodes, settled }: FlowHeroProps) {
+  return (
+    <section className="hero" aria-labelledby="hero-title">
+      <AuroraField />
+      <div className="heroInner">
+        <div className="heroCopy">
+          <h1 id="hero-title">
+            <span>{phrases.heroOne}</span>
+            <span>{phrases.heroTwo}</span>
+            <span className="accent">{phrases.heroThree}</span>
+          </h1>
+          <p className="heroLead">{phrases.heroLead}</p>
+        </div>
+        <svg className="flow" viewBox="0 0 640 296" role="img" aria-label={phrases.heroFlowLabel}>
+          <title>{phrases.heroFlowLabel}</title>
+          {curves.map((path, index) => (
+            <Wire key={path} path={path} index={index} settled={settled} />
+          ))}
+          {nodes.slice(0, 3).map((node, index) => (
+            <Node
+              key={node.id}
+              node={node}
+              top={rows[index] ?? 148}
+              language={language}
+              unit={unit}
+            />
+          ))}
+          <circle className="junction" cx="372" cy="148" r="9" />
+          <g className="merchant">
+            <rect x="398" y="102" width="232" height="92" rx="18" />
+            <text className="merchantLabel" x="418" y="134">
+              {phrases.merchantReceives}
+            </text>
+            <text className="merchantTotal" x="418" y="172">
+              {`${formatAmount(total, language)} ${unit}`}
+            </text>
+          </g>
+        </svg>
+      </div>
+    </section>
+  )
+}

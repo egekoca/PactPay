@@ -52,6 +52,7 @@ PACTPAY_CHANNEL_SECRET=S... PACTPAY_NETWORK=TESTNET npm run dev:api
 | `npm run demo` | Offline Stellar evidence replay |
 | `npm run testnet` | Provisions fresh Testnet accounts and records the three protocol scenarios |
 | `npm run testnet:fx` | Builds a Testnet market, settles a mixed asset plan under a signed cap and refunds it |
+| `npm run shots` | Renders the app in headless Chromium at 390, 768 and 1440 px, saves screenshots and reports horizontal overflow |
 | `npm run policy` | Layer boundaries, unsafe patterns and text rules |
 | `npm run format` | Apply formatting and safe fixes |
 | `npm run review` | Internal evidence worksheet. Empty entries have no score. |
@@ -83,6 +84,26 @@ shipped HTTP API and publish worker. Full records are in
 runs are generated locally and stand in for three independent browser wallets. The browser wallet
 path uses [Varial](https://docs.varialwallet.com) and has not been recorded across three real
 browser profiles yet.
+
+## Interface
+
+The payment room shows the amount you are signing larger than the group total, keeps the signature
+count visually separate from the collected amount, and lists the recipient, asset, issuer, network,
+channel, sequence and body hash before the wallet opens. Screens are in Turkish and English.
+
+![Join screen](docs/screenshots/join-1440.png)
+
+![Payment room](docs/screenshots/room-1440.png)
+
+The hero background is a WebGL field adapted from the Aurora component in
+[ReactBits](https://reactbits.dev) (MIT), rewritten for the PactPay palette with no third party
+dependency and a CSS gradient fallback when WebGL2 is unavailable. Motion is decorative only: the
+field, the flowing wires, the card tilt and the counting amounts all stop under
+`prefers-reduced-motion`, and no state is conveyed by animation alone.
+
+`npm run shots` re-renders these at 390, 768 and 1440 px and fails loudly on horizontal overflow.
+It needs `npx playwright install chromium` once; it is deliberately not part of `npm run check` so
+a clean checkout stays browser free.
 
 ## What the code does
 

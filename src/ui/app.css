@@ -30,6 +30,11 @@
 .pp main {
   min-height: 60vh;
 }
+.pp .card {
+  box-shadow:
+    0 1px 2px rgba(16, 16, 18, 0.05),
+    0 8px 24px -12px rgba(16, 16, 18, 0.18);
+}
 .pp .card + .card {
   margin-top: var(--pp-s4);
 }
@@ -96,6 +101,20 @@
 .pp .card > button {
   margin-top: var(--pp-s4);
 }
+.pp .bar button {
+  background: transparent;
+  color: var(--pp-surface);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+.pp .bar button:not(:disabled):hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: var(--pp-surface);
+}
+.pp .bar :focus-visible {
+  outline-color: var(--pp-surface);
+  box-shadow: 0 0 0 3px var(--pp-ink);
+}
+
 .pp .plan .total {
   margin: var(--pp-s2) 0;
 }
@@ -114,4 +133,220 @@
   align-items: center;
   gap: var(--pp-s2);
   margin: var(--pp-s3) 0 0;
+}
+
+.pp .hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 140% at 85% 0%, #2a1016 0%, transparent 55%),
+    radial-gradient(90% 120% at 0% 100%, #1b1220 0%, transparent 60%), var(--pp-ink);
+  color: var(--pp-surface);
+  border-bottom: 1px solid #000;
+}
+.pp .aurora {
+  position: absolute;
+  inset: -20% -10% auto -10%;
+  height: 150%;
+  z-index: -1;
+  opacity: 0.55;
+  filter: blur(2px);
+  pointer-events: auto;
+}
+.pp .auroraCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pp .heroInner {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: var(--pp-s8);
+  max-width: 1200px;
+  margin-inline: auto;
+  padding: var(--pp-s12) var(--pp-s6);
+}
+.pp .heroCopy h1 {
+  display: grid;
+  margin: 0;
+  font-size: clamp(2.25rem, 5vw, 3.75rem);
+  letter-spacing: -0.02em;
+  line-height: 1.02;
+}
+.pp .heroCopy h1 span {
+  opacity: 0;
+  transform: translateY(14px);
+  animation: riseIn 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+}
+.pp .heroCopy h1 span:nth-child(2) {
+  animation-delay: 0.09s;
+}
+.pp .heroCopy h1 span:nth-child(3) {
+  animation-delay: 0.18s;
+}
+.pp .heroCopy h1 .accent {
+  color: var(--pp-red);
+}
+.pp .heroLead {
+  max-width: 46ch;
+  margin-top: var(--pp-s4);
+  color: #cfcfd6;
+  font-size: 1.0625rem;
+  opacity: 0;
+  animation: riseIn 0.5s 0.26s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+}
+.pp .flow {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.pp .wire {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.22);
+  stroke-width: 2;
+}
+.pp .wire.pulse {
+  stroke: var(--pp-red);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 26 300;
+  animation: flowAlong 2.6s linear infinite;
+  filter: drop-shadow(0 0 6px rgba(230, 32, 48, 0.8));
+}
+.pp .wire.pulse.settled {
+  animation-duration: 1.1s;
+}
+.pp .flowDot {
+  fill: #ffffff;
+}
+.pp .flowInitial {
+  fill: var(--pp-ink);
+  font: 700 18px var(--pp-heading);
+}
+.pp .flowAmount {
+  fill: #ffffff;
+  font: 700 19px var(--pp-heading);
+  font-variant-numeric: tabular-nums;
+}
+.pp .flowSource {
+  fill: #a9a9b4;
+  font: 400 13px var(--pp-font);
+}
+.pp .flowNode {
+  opacity: 0;
+  animation: riseIn 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+}
+.pp .junction {
+  fill: var(--pp-red);
+  filter: drop-shadow(0 0 10px rgba(230, 32, 48, 0.9));
+}
+.pp .merchant rect {
+  fill: var(--pp-red);
+}
+.pp .merchantLabel {
+  fill: rgba(255, 255, 255, 0.86);
+  font: 700 12px var(--pp-font);
+  letter-spacing: 0.08em;
+}
+.pp .merchantTotal {
+  fill: #ffffff;
+  font: 700 26px var(--pp-heading);
+  font-variant-numeric: tabular-nums;
+}
+@keyframes riseIn {
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes flowAlong {
+  from {
+    stroke-dashoffset: 326;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@media (max-width: 900px) {
+  .pp .heroInner {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--pp-s8) var(--pp-s4);
+    gap: var(--pp-s6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pp .heroCopy h1 span,
+  .pp .heroLead,
+  .pp .flowNode {
+    opacity: 1;
+    transform: none;
+    animation: none;
+  }
+  .pp .wire.pulse {
+    animation: none;
+    stroke-dasharray: none;
+  }
+}
+
+.pp .lift {
+  transform-style: preserve-3d;
+  transition:
+    transform 180ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    box-shadow 180ms ease;
+  will-change: transform;
+}
+.pp .lift:hover {
+  box-shadow:
+    0 2px 6px rgba(16, 16, 18, 0.08),
+    0 26px 48px -20px rgba(16, 16, 18, 0.35);
+}
+.pp .plan.muted {
+  background: linear-gradient(180deg, #ffffff 0%, #fafafb 100%);
+}
+.pp .planHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pp-s3);
+}
+.pp .planHead h2 {
+  margin: 0;
+}
+.pp .ring {
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+.pp .ringTrack {
+  fill: none;
+  stroke: var(--pp-line);
+  stroke-width: 4;
+}
+.pp .ringValue {
+  fill: none;
+  stroke: var(--pp-red);
+  stroke-width: 4;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+  transition: stroke-dashoffset 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.pp .ringText {
+  fill: var(--pp-ink);
+  font: 700 11px var(--pp-heading);
+  font-variant-numeric: tabular-nums;
+}
+.pp .money.total {
+  background: linear-gradient(92deg, var(--pp-ink) 0%, #3a3a44 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pp .lift,
+  .pp .ringValue {
+    transition: none;
+  }
 }

@@ -1,6 +1,8 @@
 import type { LegView, OrderView, PlanView } from '../../contracts/view.ts'
 import type { Phrases } from '../copy.ts'
 import { formatAmount } from '../format.ts'
+import { useCountUp } from '../useCountUp.ts'
+import { useTilt } from '../useTilt.ts'
 import { SigningFacts } from './Facts.tsx'
 
 export type PlanCardProps = {
@@ -24,10 +26,34 @@ function ShareAmount({
   order: OrderView
   language: string
 }) {
+  const counted = useCountUp(leg.targetAmount)
   return (
     <p className="money total">
-      {`${formatAmount(leg.targetAmount, language)} ${unitOf(order.targetAssetLabel)}`}
+      {`${formatAmount(counted, language)} ${unitOf(order.targetAssetLabel)}`}
     </p>
+  )
+}
+
+function SignatureRing({ signed, required }: { signed: number; required: number }) {
+  const circumference = 2 * Math.PI * 16
+  const ratio = required === 0 ? 0 : signed / required
+  return (
+    <svg className="ring" viewBox="0 0 40 40" aria-hidden="true">
+      <circle className="ringTrack" cx="20" cy="20" r="16" />
+      <circle
+        className="ringValue"
+        cx="20"
+        cy="20"
+        r="16"
+        style={{
+          strokeDasharray: String(circumference),
+          strokeDashoffset: String(circumference * (1 - ratio)),
+        }}
+      />
+      <text className="ringText" x="20" y="24" textAnchor="middle">
+        {`${signed}/${required}`}
+      </text>
+    </svg>
   )
 }
 
@@ -83,12 +109,20 @@ export function PlanCard({
   const myLeg = plan.legs.find((entry) => entry.payerId === viewerId)
   const alreadySigned = viewerId !== undefined && plan.signedBy.includes(viewerId)
   const primary = plan.variant === 'A'
+  const tilt = useTilt()
   return (
-    <section className="card plan" aria-labelledby={`plan-${plan.variant}`}>
-      <h2 id={`plan-${plan.variant}`}>{primary ? 'Plan A' : 'Plan B'}</h2>
-      <p className="note">
-        {`${plan.signedBy.length} / ${plan.requiredPayers.length} ${phrases.signatures}`}
-      </p>
+    <section
+      className={primary ? 'card plan lift' : 'card plan lift muted'}
+      aria-labelledby={`plan-${plan.variant}`}
+      ref={tilt.ref}
+      style={tilt.style}
+      onPointerMove={tilt.onPointerMove}
+      onPointerLeave={tilt.onPointerLeave}
+    >
+      <header className="planHead">
+        <h2 id={`plan-${plan.variant}`}>{primary ? 'Plan A' : 'Plan B'}</h2>
+        <SignatureRing signed={plan.signedBy.length} required={plan.requiredPayers.length} />
+      </header>
       {myLeg ? (
         <ShareAmount leg={myLeg} order={order} language={language} />
       ) : (

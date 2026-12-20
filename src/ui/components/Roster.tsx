@@ -21,7 +21,6 @@ export function Totals({
       <p className="money">{`${formatAmount(order.targetTotalAmount, language)} ${unit}`}</p>
       <p className="note">{phrases.collected}</p>
       <p className="money">{`${formatAmount(order.settledAmount, language)} ${unit}`}</p>
-      <p className="note">{phrases.signatureNotPayment}</p>
     </div>
   )
 }

@@ -22,7 +22,8 @@
     "demo": "node --test tests/stellar/replay.test.mjs",
     "testnet": "node scripts/testnet.mjs",
     "check": "npm run policy && npm run lint && npm run typecheck && npm test && npm run test:db && npm run review && npm run build",
-    "testnet:fx": "node scripts/testnet-fx-refund.mjs"
+    "testnet:fx": "node scripts/testnet-fx-refund.mjs",
+    "shots": "node scripts/shots.mjs docs/screenshots"
   },
   "devDependencies": {
     "@babel/parser": "7.29.21",
@@ -32,6 +33,7 @@
     "@types/pg": "8.15.6",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "playwright": "^1.57.0",
     "typescript": "7.1.2",
     "vite": "7.3.8"
   },
