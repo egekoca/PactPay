@@ -39,6 +39,7 @@ export function createApp(container: Container, nowSeconds = systemClock.nowSeco
     channel: container.config.signingEnabled ? container.config.stellar.channelAddress : null,
     store: container.config.databaseUrl ? 'postgres' : 'memory',
   }))
+  app.get('/v1/demo', async () => ({ orderId: container.config.demoOrderId ?? null }))
   registerMerchantRoutes(app, container, sessions)
   registerParticipantRoutes(app, container, sessions)
   registerReadRoutes(app, container, sessions)

@@ -5,11 +5,16 @@ import type { Container } from '../container.ts'
 import { problem, sessionOf } from '../http.ts'
 import type { Session, SessionStore } from '../sessions.ts'
 
-function viewerFor(session: Session | undefined, orderId: string): Viewer | undefined {
+function viewerFor(
+  session: Session | undefined,
+  orderId: string,
+  demoOrderId: string | undefined,
+): Viewer | undefined {
   if (session?.role === 'merchant') return { role: 'merchant' }
   if (session?.role === 'participant' && session.orderId === orderId) {
     return { role: 'participant', participantId: session.participantId }
   }
+  if (demoOrderId && orderId === demoOrderId) return { role: 'observer' }
   return undefined
 }
 
@@ -26,7 +31,7 @@ export function registerReadRoutes(
 ): void {
   app.get('/v1/orders/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
-    const viewer = viewerFor(sessionOf(request, sessions), id)
+    const viewer = viewerFor(sessionOf(request, sessions), id, container.config.demoOrderId)
     if (!viewer) return problem(reply, 403, 'forbidden', 'no session for this order')
     const view = await loadView(container, id, viewer)
     if (!view) return problem(reply, 404, 'not_found', 'order does not exist')
@@ -36,7 +41,7 @@ export function registerReadRoutes(
 
   app.get('/v1/orders/:id/receipt', async (request, reply) => {
     const { id } = request.params as { id: string }
-    const viewer = viewerFor(sessionOf(request, sessions), id)
+    const viewer = viewerFor(sessionOf(request, sessions), id, container.config.demoOrderId)
     if (!viewer) return problem(reply, 403, 'forbidden', 'no session for this order')
     const view = await loadView(container, id, viewer)
     if (!view) return problem(reply, 404, 'not_found', 'order does not exist')
@@ -47,7 +52,7 @@ export function registerReadRoutes(
 
   app.get('/v1/orders/:id/events', async (request, reply) => {
     const { id } = request.params as { id: string }
-    const viewer = viewerFor(sessionOf(request, sessions), id)
+    const viewer = viewerFor(sessionOf(request, sessions), id, container.config.demoOrderId)
     if (!viewer) return problem(reply, 403, 'forbidden', 'no session for this order')
     const since = Number(request.headers['last-event-id'] ?? 0)
     return streamOrder(reply, container, id, viewer, Number.isFinite(since) ? since : 0)

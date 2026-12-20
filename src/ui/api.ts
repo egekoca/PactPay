@@ -66,6 +66,12 @@ export const api = {
       json({ participantId, variant, signedXdr }),
       (value) => value as { signedCount: number; required: number },
     ),
+  readDemo: () =>
+    call<{ orderId: string | null }>(
+      '/v1/demo',
+      { method: 'GET' },
+      (value) => value as { orderId: string | null },
+    ),
   merchantSession: (key: string) => call('/v1/merchant/session', json({ key }), () => true),
   createOrder: (body: unknown) =>
     call<{ orderId: string; invites: { participantId: string; code: string }[] }>(

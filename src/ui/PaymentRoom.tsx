@@ -48,6 +48,7 @@ export function PaymentRoom({
   const order = useOrderStream(orderId)
   const signing = useSigning(orderId, participantId, wallet, phrases)
   if (!order) return <p className="note">{phrases.loading}</p>
+  const observing = order.viewerRole === 'observer'
   const stage = stageLabel(phrases, order.stage, order.status === 'PAID')
   return (
     <div className="sheet">
@@ -64,7 +65,15 @@ export function PaymentRoom({
         ) : null}
       </div>
       <div>
-        <WalletPanel signing={signing} phrases={phrases} />
+        {observing ? (
+          <section className="card">
+            <p className="status" data-kind="waiting">
+              {phrases.observing}
+            </p>
+          </section>
+        ) : (
+          <WalletPanel signing={signing} phrases={phrases} />
+        )}
         {order.plans.map((plan) => (
           <PlanCard
             key={plan.variant}

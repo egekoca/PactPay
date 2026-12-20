@@ -350,3 +350,13 @@
     transition: none;
   }
 }
+
+.pp button.ghost {
+  margin-top: var(--pp-s2);
+  background: transparent;
+  border-color: var(--pp-line);
+  color: var(--pp-ink);
+}
+.pp button.ghost:not(:disabled):hover {
+  border-color: var(--pp-ink);
+}

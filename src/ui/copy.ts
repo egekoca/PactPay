@@ -44,6 +44,9 @@ export const copy = {
       'Grup rezervasyonunda kimsenin tüm ücreti üstlenmesine gerek kalmadan, farklı varlıklardan tek ödeme alın.',
     heroFlowLabel: 'Üç ayrı cüzdandan gelen paylar tek bir işlemde işletmeye ulaşır.',
     merchantReceives: 'İŞLETMEYE ULAŞAN',
+    openExample: 'Örnek odayı aç',
+    exampleNote: 'Kodu olmayanlar tamamlanmış bir siparişi salt okunur görebilir.',
+    observing: 'Salt okunur görüntü. Bu odada imza atamazsınız.',
     join: 'Katıl',
     signatureNotPayment:
       'İmza sayısı tahsilat değildir. Doğrulanmış ödeme olana kadar tahsil edilen tutar sıfırdır.',
@@ -107,6 +110,9 @@ export const copy = {
       'Take a single payment for a group booking from several assets, without anyone fronting the whole bill.',
     heroFlowLabel: 'Shares from three separate wallets reach the merchant in one transaction.',
     merchantReceives: 'MERCHANT RECEIVES',
+    openExample: 'Open the example room',
+    exampleNote: 'Without a code you can still read a completed order.',
+    observing: 'Read only view. You cannot sign in this room.',
     join: 'Join',
     signatureNotPayment:
       'A signature count is not a collection. The collected amount stays zero until a verified payment.',

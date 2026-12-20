@@ -1,17 +1,16 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { PactPayLogo } from '../brand/PactPayLogo.tsx'
 import type { WalletSigner } from '../contracts/wallet.ts'
-import { api } from './api.ts'
 import { FlowHero } from './components/FlowHero.tsx'
 import { copy, type Language, type Phrases } from './copy.ts'
 import { MerchantConsole } from './MerchantConsole.tsx'
 import { PaymentRoom } from './PaymentRoom.tsx'
+import { useEntry } from './useEntry.ts'
 import { useNarrowViewport } from './useViewport.ts'
 import '../../design/pactpay.css'
 import './app.css'
 
 export type AppProps = { wallet: WalletSigner; initialCode: string | undefined }
-type Membership = Readonly<{ orderId: string; participantId: string }>
 
 function LanguageSwitch({
   language,
@@ -39,10 +38,14 @@ function LanguageSwitch({
 function JoinForm({
   phrases,
   onJoin,
+  onExample,
+  demoOrderId,
   message,
 }: {
   phrases: Phrases
   onJoin: (code: string) => void
+  onExample: () => void
+  demoOrderId: string | undefined
   message: string
 }) {
   const [code, setCode] = useState('')
@@ -58,6 +61,14 @@ function JoinForm({
       <button type="button" className="primary" onClick={() => onJoin(code)}>
         {phrases.join}
       </button>
+      {demoOrderId ? (
+        <>
+          <button type="button" className="ghost" onClick={onExample}>
+            {phrases.openExample}
+          </button>
+          <p className="note">{phrases.exampleNote}</p>
+        </>
+      ) : null}
       {message ? (
         <p className="status" data-kind="failed" role="alert">
           {message}
@@ -77,11 +88,15 @@ function JoinScreen({
   phrases,
   language,
   onJoin,
+  onExample,
+  demoOrderId,
   message,
 }: {
   phrases: Phrases
   language: string
   onJoin: (code: string) => void
+  onExample: () => void
+  demoOrderId: string | undefined
   message: string
 }) {
   return (
@@ -95,53 +110,71 @@ function JoinScreen({
         settled={false}
       />
       <div className="sheet">
-        <JoinForm phrases={phrases} onJoin={onJoin} message={message} />
+        <JoinForm
+          phrases={phrases}
+          onJoin={onJoin}
+          onExample={onExample}
+          demoOrderId={demoOrderId}
+          message={message}
+        />
       </div>
     </>
   )
 }
 
+function TopBar({
+  phrases,
+  narrow,
+  merchant,
+  onMerchant,
+  language,
+  onLanguage,
+}: {
+  phrases: Phrases
+  narrow: boolean
+  merchant: boolean
+  onMerchant: () => void
+  language: Language
+  onLanguage: (next: Language) => void
+}) {
+  return (
+    <header className="bar">
+      <PactPayLogo surface="dark" width={narrow ? 138 : 161} decorative={false} />
+      <p className="note">{phrases.brandTagline}</p>
+      <div className="bar-actions">
+        <button type="button" aria-pressed={merchant} onClick={onMerchant}>
+          {merchant ? phrases.room : phrases.merchantConsole}
+        </button>
+        <LanguageSwitch language={language} onChange={onLanguage} />
+      </div>
+    </header>
+  )
+}
+
 export function App({ wallet, initialCode }: AppProps) {
   const [language, setLanguage] = useState<Language>('tr')
-  const [membership, setMembership] = useState<Membership | undefined>(undefined)
-  const [message, setMessage] = useState('')
   const [merchant, setMerchant] = useState(false)
   const narrow = useNarrowViewport()
   const phrases = copy[language]
-
-  const join = useCallback(async (code: string) => {
-    setMessage('')
-    const result = await api.redeemInvite(code)
-    if (!result.ok) {
-      setMessage(result.error.detail)
-      return
-    }
-    setMembership(result.value)
-  }, [])
-
-  useEffect(() => {
-    if (initialCode) void join(initialCode)
-  }, [initialCode, join])
+  const entry = useEntry(initialCode)
 
   return (
     <div className="pp">
-      <header className="bar">
-        <PactPayLogo surface="dark" width={narrow ? 138 : 161} decorative={false} />
-        <p className="note">{phrases.brandTagline}</p>
-        <div className="bar-actions">
-          <button type="button" aria-pressed={merchant} onClick={() => setMerchant(!merchant)}>
-            {merchant ? phrases.room : phrases.merchantConsole}
-          </button>
-          <LanguageSwitch language={language} onChange={setLanguage} />
-        </div>
-      </header>
+      <TopBar
+        phrases={phrases}
+        narrow={narrow}
+        merchant={merchant}
+        onMerchant={() => setMerchant(!merchant)}
+        language={language}
+        onLanguage={setLanguage}
+      />
       <main>
         {merchant ? (
           <MerchantConsole phrases={phrases} language={language} />
-        ) : membership ? (
+        ) : entry.room ? (
           <PaymentRoom
-            orderId={membership.orderId}
-            participantId={membership.participantId}
+            orderId={entry.room.orderId}
+            participantId={entry.room.participantId}
             phrases={phrases}
             language={language}
             wallet={wallet}
@@ -150,8 +183,10 @@ export function App({ wallet, initialCode }: AppProps) {
           <JoinScreen
             phrases={phrases}
             language={language}
-            onJoin={(code) => void join(code)}
-            message={message}
+            onJoin={entry.join}
+            onExample={entry.observe}
+            demoOrderId={entry.demoOrderId}
+            message={entry.message}
           />
         )}
       </main>
