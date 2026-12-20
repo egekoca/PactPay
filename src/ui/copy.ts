@@ -48,6 +48,13 @@ export const copy = {
     sourceCap: 'Kaynak ust siniri',
     converts: 'Kur rotasi',
     direct: 'Dogrudan',
+    signedNote: 'Imzan alindi. Henuz tahsilat yapilmadi.',
+    waitingNote: 'Ag sonucunu kontrol ediyoruz. Tekrar imzalama.',
+    paidNote: 'Isletmenin hesabina ulasti. Makbuzu ac.',
+    failedNote: 'Kur siniri asildi veya islem durdu. Yeni teklifi incele.',
+    signFor: 'icin imzala',
+    reference: 'Bagimsiz referans',
+    referenceMissing: 'Guvenilir rota bulunamadi. Donusum kapali.',
   },
   en: {
     brandTagline: 'One booking. Two payment plans. At most one can settle.',
@@ -96,6 +103,13 @@ export const copy = {
     sourceCap: 'Source cap',
     converts: 'Converted',
     direct: 'Direct',
+    signedNote: 'Your signature was recorded. Nothing has been collected yet.',
+    waitingNote: 'We are checking the network result. Do not sign again.',
+    paidNote: 'The merchant account received it. Open the receipt.',
+    failedNote: 'The rate cap was passed or the transaction stopped. Review the new offer.',
+    signFor: 'Sign for',
+    reference: 'Independent reference',
+    referenceMissing: 'No trustworthy route was found. Conversion is disabled.',
   },
 } as const
 

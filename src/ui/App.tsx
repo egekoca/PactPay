@@ -5,6 +5,7 @@ import { api } from './api.ts'
 import { copy, type Language, type Phrases } from './copy.ts'
 import { MerchantConsole } from './MerchantConsole.tsx'
 import { PaymentRoom } from './PaymentRoom.tsx'
+import { useNarrowViewport } from './useViewport.ts'
 import '../../design/pactpay.css'
 import './app.css'
 
@@ -70,6 +71,7 @@ export function App({ wallet, initialCode }: AppProps) {
   const [membership, setMembership] = useState<Membership | undefined>(undefined)
   const [message, setMessage] = useState('')
   const [merchant, setMerchant] = useState(false)
+  const narrow = useNarrowViewport()
   const phrases = copy[language]
 
   const join = useCallback(async (code: string) => {
@@ -89,7 +91,7 @@ export function App({ wallet, initialCode }: AppProps) {
   return (
     <div className="pp">
       <header className="bar">
-        <PactPayLogo surface="dark" width={161} decorative={false} />
+        <PactPayLogo surface="dark" width={narrow ? 138 : 161} decorative={false} />
         <p className="note">{phrases.brandTagline}</p>
         <div className="bar-actions">
           <button type="button" aria-pressed={merchant} onClick={() => setMerchant(!merchant)}>

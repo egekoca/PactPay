@@ -49,7 +49,8 @@ export function registerReadRoutes(
     const { id } = request.params as { id: string }
     const viewer = viewerFor(sessionOf(request, sessions), id)
     if (!viewer) return problem(reply, 403, 'forbidden', 'no session for this order')
-    return streamOrder(reply, container, id, viewer)
+    const since = Number(request.headers['last-event-id'] ?? 0)
+    return streamOrder(reply, container, id, viewer, Number.isFinite(since) ? since : 0)
   })
 }
 
@@ -58,19 +59,27 @@ async function streamOrder(
   container: Container,
   orderId: string,
   viewer: Viewer,
+  lastSeenVersion: number,
 ): Promise<FastifyReply> {
   reply.raw.writeHead(200, {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-store',
     Connection: 'keep-alive',
   })
-  const send = (kind: string, payload: unknown) => {
-    reply.raw.write(`event: ${kind}\ndata: ${JSON.stringify(payload)}\n\n`)
+  // The event id is the order version, so a reconnect with Last-Event-ID tells the server what
+  // the client already saw. Any gap is answered with the whole current order, never a diff.
+  const send = (kind: string, version: number, payload: unknown) => {
+    reply.raw.write(`id: ${version}\nevent: ${kind}\ndata: ${JSON.stringify(payload)}\n\n`)
   }
   const push = async () => {
     const view = await loadView(container, orderId, viewer)
-    if (view)
-      send('order.updated', { kind: 'order.updated', orderId, version: view.version, order: view })
+    if (!view) return
+    send('order.updated', view.version, {
+      kind: 'order.updated',
+      orderId,
+      version: view.version,
+      order: view,
+    })
   }
   const unsubscribe = container.subscribe((changedOrderId) => {
     if (changedOrderId === orderId) void push()
@@ -80,7 +89,7 @@ async function streamOrder(
     clearInterval(beat)
     unsubscribe()
   })
-  send('stream.ready', { kind: 'stream.ready', orderId, version: 0 })
+  send('stream.ready', lastSeenVersion, { kind: 'stream.ready', orderId, version: lastSeenVersion })
   await push()
   return reply
 }

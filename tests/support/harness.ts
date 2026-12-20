@@ -50,6 +50,7 @@ export async function createHarness(): Promise<Harness> {
     ],
   }
   const services: Services = {
+    policy: { quoteToleranceBps: 300, quoteHoldSeconds: 120 },
     clock: { nowSeconds: () => network.nowSeconds() },
     ids: systemIds,
     ledger: network.ledger,

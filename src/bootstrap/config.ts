@@ -9,6 +9,7 @@ export type AppConfig = Readonly<{
   merchantId: string
   port: number
   signingEnabled: boolean
+  quoteToleranceBps: number
 }>
 
 const demoMerchantId = '00000000-0000-4000-a000-000000000001'
@@ -45,5 +46,7 @@ export function readConfig(env: Readonly<Record<string, string | undefined>>): A
     merchantId: env.PACTPAY_MERCHANT_ID ?? demoMerchantId,
     port: Number(env.PORT ?? 8787),
     signingEnabled: channel.secret !== '',
+    // Team decision, not a protocol rule. Three percent drift against the live reference.
+    quoteToleranceBps: Number(env.PACTPAY_QUOTE_TOLERANCE_BPS ?? 300),
   }
 }

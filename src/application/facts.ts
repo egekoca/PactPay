@@ -7,6 +7,7 @@ import {
   planPayers,
 } from '../domain/terms.ts'
 import type { OrderSnapshot, PlanRecord, Readiness, Services } from './ports.ts'
+import { readPlanQuote } from './quotes.ts'
 
 const emptyFacts: PlanFacts = {
   termsMatch: false,
@@ -38,19 +39,39 @@ function planFacts(
   variant: PlanVariant,
   ledgerTime: number,
   readiness: Readiness,
+  quoteWithinBand: boolean,
 ): PlanFacts {
   const plan = planOf(snapshot.order.terms, variant)
   const record = snapshot.plans.find((entry) => entry.variant === variant)
   if (!plan || !record) return emptyFacts
-  const quoteValid =
-    record.quoteUntilSeconds === undefined || ledgerTime <= record.quoteUntilSeconds
+  const fresh = record.quoteUntilSeconds === undefined || ledgerTime <= record.quoteUntilSeconds
   return {
     termsMatch: checkTerms(snapshot.order.terms).ok,
     signedByAllPayers: fullySigned(snapshot, plan, record),
-    quoteValid,
+    // The offer must still be inside its own window and still agree with a live reference.
+    quoteValid: fresh && quoteWithinBand,
     spendable: readiness.spendable,
     recipientsReady: readiness.recipientsReady,
   }
+}
+
+function addressBookOf(snapshot: OrderSnapshot): Readonly<Record<string, string>> {
+  const addresses: Record<string, string> = {}
+  for (const participant of snapshot.participants) {
+    if (participant.address) addresses[participant.participantId] = participant.address
+  }
+  return addresses
+}
+
+async function quoteBand(
+  services: Services,
+  snapshot: OrderSnapshot,
+  variant: PlanVariant,
+): Promise<boolean> {
+  const plan = planOf(snapshot.order.terms, variant)
+  if (!plan) return false
+  const reading = await readPlanQuote(services, snapshot.order.terms, plan, addressBookOf(snapshot))
+  return reading.ok
 }
 
 async function probe(
@@ -60,15 +81,11 @@ async function probe(
 ): Promise<Readiness> {
   const plan = planOf(snapshot.order.terms, variant)
   if (!plan) return { spendable: false, recipientsReady: false }
-  const addresses: Record<string, string> = {}
-  for (const participant of snapshot.participants) {
-    if (participant.address) addresses[participant.participantId] = participant.address
-  }
   return services.ledger.readiness({
     destination: snapshot.order.terms.destination,
     targetAsset: snapshot.order.terms.targetAsset,
     legs: plan.legs,
-    addresses,
+    addresses: addressBookOf(snapshot),
   })
 }
 
@@ -80,9 +97,11 @@ export async function assembleContext(
   if (!attempt) return undefined
   const status = await services.ledger.status()
   const ledgerTime = status.ledgerTimeSeconds
-  const [readyA, readyB] = await Promise.all([
+  const [readyA, readyB, bandA, bandB] = await Promise.all([
     probe(services, snapshot, 'A'),
     probe(services, snapshot, 'B'),
+    quoteBand(services, snapshot, 'A'),
+    quoteBand(services, snapshot, 'B'),
   ])
   return {
     fact: networkFact(snapshot),
@@ -96,7 +115,7 @@ export async function assembleContext(
     backupEnabled: planOf(snapshot.order.terms, 'B') !== undefined,
     backupReleasedByMerchant: snapshot.order.releasedVariant === 'B',
     inventoryHeld: snapshot.order.inventoryHeld,
-    A: planFacts(snapshot, 'A', ledgerTime, readyA),
-    B: planFacts(snapshot, 'B', ledgerTime, readyB),
+    A: planFacts(snapshot, 'A', ledgerTime, readyA, bandA),
+    B: planFacts(snapshot, 'B', ledgerTime, readyB, bandB),
   }
 }

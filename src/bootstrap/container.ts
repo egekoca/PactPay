@@ -32,6 +32,7 @@ export async function createContainer(config: AppConfig): Promise<Container> {
   }
   const listeners = new Set<Subscriber>()
   const services: Services = {
+    policy: { quoteToleranceBps: config.quoteToleranceBps, quoteHoldSeconds: 120 },
     clock: systemClock,
     ids: systemIds,
     ledger: createLedger(config.stellar),

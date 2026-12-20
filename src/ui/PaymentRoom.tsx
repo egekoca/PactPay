@@ -2,7 +2,7 @@ import type { WalletSigner } from '../contracts/wallet.ts'
 import { PlanCard } from './components/PlanCard.tsx'
 import { ReceiptCard } from './components/Receipt.tsx'
 import { Roster, Totals } from './components/Roster.tsx'
-import { StatusBadge, stageLabel } from './components/Status.tsx'
+import { StatusLine, stageLabel } from './components/Status.tsx'
 import type { Phrases } from './copy.ts'
 import { shortAddress } from './format.ts'
 import { useOrderStream } from './useOrderStream.ts'
@@ -54,12 +54,14 @@ export function PaymentRoom({
       <div>
         <header className="card">
           <h1>{order.bookingRef}</h1>
-          <StatusBadge kind={stage.kind} label={stage.label} />
+          <StatusLine stage={stage} />
           {order.stage === 'UNKNOWN' ? <p className="note">{phrases.unknownOutcome}</p> : null}
-          <Totals order={order} phrases={phrases} />
+          <Totals order={order} phrases={phrases} language={language} />
         </header>
         <Roster order={order} phrases={phrases} />
-        {order.receipt ? <ReceiptCard receipt={order.receipt} phrases={phrases} /> : null}
+        {order.receipt ? (
+          <ReceiptCard receipt={order.receipt} phrases={phrases} language={language} />
+        ) : null}
       </div>
       <div>
         <WalletPanel signing={signing} phrases={phrases} />

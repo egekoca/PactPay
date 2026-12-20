@@ -1,6 +1,7 @@
 import type { Phrases } from '../copy.ts'
 
 export type StatusKind = 'signed' | 'waiting' | 'paid' | 'failed'
+export type Stage = Readonly<{ kind: StatusKind; label: string; note: string }>
 
 export function StatusBadge({ kind, label }: { kind: StatusKind; label: string }) {
   return (
@@ -10,17 +11,26 @@ export function StatusBadge({ kind, label }: { kind: StatusKind; label: string }
   )
 }
 
-export function stageLabel(
-  phrases: Phrases,
-  stage: string | undefined,
-  paid: boolean,
-): { kind: StatusKind; label: string } {
-  if (paid) return { kind: 'paid', label: phrases.paid }
+// Every state carries the sentence that tells the reader what it means for their money.
+export function StatusLine({ stage }: { stage: Stage }) {
+  return (
+    <p className="statusLine">
+      <StatusBadge kind={stage.kind} label={stage.label} />
+      <span className="note">{stage.note}</span>
+    </p>
+  )
+}
+
+export function stageLabel(phrases: Phrases, stage: string | undefined, paid: boolean): Stage {
+  if (paid) return { kind: 'paid', label: phrases.paid, note: phrases.paidNote }
   if (stage === 'SUBMITTED' || stage === 'UNKNOWN') {
-    return { kind: 'waiting', label: phrases.checking }
+    return { kind: 'waiting', label: phrases.checking, note: phrases.waitingNote }
   }
   if (stage === 'FAILED' || stage === 'EXPIRED' || stage === 'VOID') {
-    return { kind: 'failed', label: phrases.stopped }
+    return { kind: 'failed', label: phrases.stopped, note: phrases.failedNote }
   }
-  return { kind: 'waiting', label: phrases.waiting }
+  if (stage === 'SIGNING') {
+    return { kind: 'signed', label: phrases.signed, note: phrases.signedNote }
+  }
+  return { kind: 'waiting', label: phrases.waiting, note: phrases.signatureNotPayment }
 }

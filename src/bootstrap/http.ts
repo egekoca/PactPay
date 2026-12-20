@@ -55,6 +55,32 @@ export type IdempotencyVerdict =
   | Readonly<{ kind: 'replay'; resultRef: string }>
   | Readonly<{ kind: 'conflict' }>
 
+// api.md: a mutation against an existing resource carries If-Match. A stale version is 412 so a
+// client acting on an old view never overwrites a newer decision.
+export function versionMismatch(request: FastifyRequest, version: number): boolean {
+  const header = request.headers['if-match']
+  if (typeof header !== 'string' || header === '*') return false
+  const offered = header
+    .split(',')
+    .map((entry) => entry.trim().replace(/^W\//, '').replace(/"/g, ''))
+  return !offered.includes(String(version))
+}
+
+export type Throttle = Readonly<{ allow: (key: string) => boolean }>
+
+export function createThrottle(limit: number, windowMs: number, nowMs: () => number): Throttle {
+  const seen = new Map<string, number[]>()
+  return {
+    allow: (key) => {
+      const now = nowMs()
+      const hits = (seen.get(key) ?? []).filter((at) => now - at < windowMs)
+      hits.push(now)
+      seen.set(key, hits)
+      return hits.length <= limit
+    },
+  }
+}
+
 export function idempotencyKey(request: FastifyRequest): string | undefined {
   const value = request.headers['idempotency-key']
   if (typeof value !== 'string' || value.length < 8 || value.length > 128) return undefined

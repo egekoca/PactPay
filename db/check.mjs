@@ -57,7 +57,8 @@ try {
   )
 
   await database.query(
-    `INSERT INTO plans VALUES ($1,'A',repeat('a',64),'xdr','[]',100),($1,'B',repeat('b',64),'xdr','[]',200)`,
+    `INSERT INTO plans VALUES ($1,'A',repeat('a',64),'xdr','[]','{}',100),
+     ($1,'B',repeat('b',64),'xdr','[]','{}',200)`,
     [id(10)],
   )
   await database.query("INSERT INTO approvals VALUES ($1,'A',repeat('a',64),'ege',$2,'01',now())", [

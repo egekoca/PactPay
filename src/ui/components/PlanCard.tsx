@@ -1,6 +1,6 @@
 import type { LegView, OrderView, PlanView } from '../../contracts/view.ts'
 import type { Phrases } from '../copy.ts'
-import { trimAmount } from '../format.ts'
+import { formatAmount } from '../format.ts'
 import { SigningFacts } from './Facts.tsx'
 
 export type PlanCardProps = {
@@ -15,27 +15,60 @@ export type PlanCardProps = {
 
 const unitOf = (label: string) => label.split(':')[0] ?? label
 
-function ShareAmount({ leg, order }: { leg: LegView; order: OrderView }) {
+function ShareAmount({
+  leg,
+  order,
+  language,
+}: {
+  leg: LegView
+  order: OrderView
+  language: string
+}) {
   return (
     <p className="money total">
-      {trimAmount(leg.targetAmount)} {unitOf(order.targetAssetLabel)}
+      {`${formatAmount(leg.targetAmount, language)} ${unitOf(order.targetAssetLabel)}`}
     </p>
   )
 }
 
-function SourceNote({ leg, phrases }: { leg: LegView; phrases: Phrases }) {
+function SourceNote({
+  leg,
+  plan,
+  phrases,
+  language,
+}: {
+  leg: LegView
+  plan: PlanView
+  phrases: Phrases
+  language: string
+}) {
   if (!leg.converts) return null
+  const unit = unitOf(leg.sourceLabel)
+  const cap = `${phrases.sourceCap} ${formatAmount(leg.sourceMaxAmount ?? '0', language)} ${unit}`
+  // The payer sees the live reference next to the cap they are about to sign.
+  const reference = plan.referenceAmount
+    ? `${phrases.reference} ${formatAmount(plan.referenceAmount, language)} ${unit}`
+    : phrases.referenceMissing
   return (
-    <p className="note">
-      {phrases.converts} · {phrases.sourceCap} {trimAmount(leg.sourceMaxAmount ?? '0')}{' '}
-      {unitOf(leg.sourceLabel)}
-    </p>
+    <>
+      <p className="note">{`${phrases.converts} · ${cap}`}</p>
+      <p className="note">{reference}</p>
+    </>
   )
 }
 
-function signLabel(phrases: Phrases, signed: boolean, primary: boolean): string {
+function signLabel(
+  phrases: Phrases,
+  signed: boolean,
+  leg: LegView,
+  order: OrderView,
+  language: string,
+): string {
   if (signed) return phrases.signed
-  return primary ? phrases.signPrimary : phrases.signBackup
+  const amount = `${formatAmount(leg.targetAmount, language)} ${unitOf(order.targetAssetLabel)}`
+  return phrases.signFor === 'Sign for'
+    ? `${phrases.signFor} ${amount}`
+    : `${amount} ${phrases.signFor}`
 }
 
 export function PlanCard({
@@ -54,14 +87,14 @@ export function PlanCard({
     <section className="card plan" aria-labelledby={`plan-${plan.variant}`}>
       <h2 id={`plan-${plan.variant}`}>{primary ? 'Plan A' : 'Plan B'}</h2>
       <p className="note">
-        {plan.signedBy.length} / {plan.requiredPayers.length} {phrases.signatures}
+        {`${plan.signedBy.length} / ${plan.requiredPayers.length} ${phrases.signatures}`}
       </p>
       {myLeg ? (
-        <ShareAmount leg={myLeg} order={order} />
+        <ShareAmount leg={myLeg} order={order} language={language} />
       ) : (
         <p className="note">{phrases.stayOnPrimary}</p>
       )}
-      {myLeg ? <SourceNote leg={myLeg} phrases={phrases} /> : null}
+      {myLeg ? <SourceNote leg={myLeg} plan={plan} phrases={phrases} language={language} /> : null}
       {primary ? null : <p className="note">{phrases.backupExplained}</p>}
       <SigningFacts order={order} plan={plan} phrases={phrases} language={language} />
       {myLeg ? (
@@ -71,7 +104,7 @@ export function PlanCard({
           disabled={busy || alreadySigned || !plan.open}
           onClick={() => onSign(plan.variant)}
         >
-          {signLabel(phrases, alreadySigned, primary)}
+          {signLabel(phrases, alreadySigned, myLeg, order, language)}
         </button>
       ) : null}
     </section>

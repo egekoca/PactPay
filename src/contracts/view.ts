@@ -27,6 +27,7 @@ export const planViewSchema = z.object({
   startSeconds: z.number().int(),
   endSeconds: z.number().int(),
   bodyHash: z.string().optional(),
+  referenceAmount: decimalAmountSchema.optional(),
   signedBy: z.array(participantIdSchema),
   requiredPayers: z.array(participantIdSchema),
   open: z.boolean(),

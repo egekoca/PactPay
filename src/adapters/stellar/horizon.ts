@@ -3,6 +3,8 @@ import type {
   CreditFacts,
   LedgerStatus,
   LookupOutcome,
+  QuoteProbe,
+  QuoteReading,
   Readiness,
   ReadinessProbe,
   SubmitOutcome,
@@ -11,6 +13,7 @@ import { parseUnits } from '../../domain/amount.ts'
 import { type AssetRef, isNativeAsset, sameAsset } from '../../domain/asset.ts'
 import type { StellarConfig } from './config.ts'
 import { toHex } from './hex.ts'
+import { toAsset } from './plans.ts'
 
 type EffectRow = Readonly<{
   type: string
@@ -160,6 +163,47 @@ async function payerReady(
   try {
     const account = await server.loadAccount(address)
     return hasHeadroom(account.balances as unknown as BalanceRow[], asset, needUnits)
+  } catch {
+    return false
+  }
+}
+
+// Horizon's strict receive path search is the independent reference. It answers how much of the
+// source asset the network currently needs to deliver the exact target amount.
+export async function readQuote(probe: QuoteProbe, config: StellarConfig): Promise<QuoteReading> {
+  const server = createServer(config)
+  try {
+    const found = await server
+      .strictReceivePaths(
+        [toAsset(probe.sourceAsset)],
+        toAsset(probe.targetAsset),
+        probe.targetAmount,
+      )
+      .call()
+    const best = (found.records as unknown as readonly Readonly<{ source_amount: string }>[])
+      .map((row) => row.source_amount)
+      .sort((left, right) => (parseUnits(left) < parseUnits(right) ? -1 : 1))[0]
+    if (!best) return { kind: 'unavailable', detail: 'no route' }
+    return { kind: 'quoted', sourceAmount: best }
+  } catch {
+    return { kind: 'unavailable', detail: 'path search failed' }
+  }
+}
+
+// A refund cannot reach an account that never opened a trustline for the asset, which is the
+// normal case for someone who paid by conversion from another asset.
+export async function canReceive(
+  address: string,
+  asset: AssetRef,
+  config: StellarConfig,
+): Promise<boolean> {
+  if (isNativeAsset(asset)) return true
+  try {
+    const account = await createServer(config).loadAccount(address)
+    const rows = account.balances as unknown as BalanceRow[]
+    return rows.some(
+      (row) => sameAsset(balanceAsset(row, asset.network), asset) && row.is_authorized !== false,
+    )
   } catch {
     return false
   }

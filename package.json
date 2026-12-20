@@ -21,7 +21,8 @@
     "review": "node scripts/review.mjs",
     "demo": "node --test tests/stellar/replay.test.mjs",
     "testnet": "node scripts/testnet.mjs",
-    "check": "npm run policy && npm run lint && npm run typecheck && npm test && npm run test:db && npm run review && npm run build"
+    "check": "npm run policy && npm run lint && npm run typecheck && npm test && npm run test:db && npm run review && npm run build",
+    "testnet:fx": "node scripts/testnet-fx-refund.mjs"
   },
   "devDependencies": {
     "@babel/parser": "7.29.21",

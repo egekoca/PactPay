@@ -1,7 +1,16 @@
 import type { LedgerPort } from '../../application/ports.ts'
 import type { StellarConfig } from './config.ts'
-import { lookup, readCredits, readReadiness, readStatus, submit } from './horizon.ts'
-import { buildPlans } from './plans.ts'
+import {
+  canReceive,
+  createServer,
+  lookup,
+  readCredits,
+  readQuote,
+  readReadiness,
+  readStatus,
+  submit,
+} from './horizon.ts'
+import { buildPlans, buildRefundBody } from './plans.ts'
 import { assemble, bodyHashOf, verifyApproval } from './signatures.ts'
 
 export function createLedger(config: StellarConfig): LedgerPort {
@@ -18,5 +27,12 @@ export function createLedger(config: StellarConfig): LedgerPort {
     lookup: (transactionHash) => lookup(transactionHash, config),
     credits: (transactionHash) => readCredits(transactionHash, config),
     readiness: (probe) => readReadiness(probe, config),
+    quote: (probe) => readQuote(probe, config),
+    canReceive: (address, asset) => canReceive(address, asset, config),
+    buildRefund: async (request) => {
+      const account = await createServer(config).loadAccount(request.merchant)
+      // The refund is a brand new transaction from the merchant account, with its own sequence.
+      return buildRefundBody(request, config, (BigInt(account.sequenceNumber()) + 1n).toString())
+    },
   }
 }

@@ -60,6 +60,7 @@ CREATE TABLE plans (
   body_hash text NOT NULL UNIQUE CHECK (length(body_hash)=64 AND translate(body_hash,'0123456789abcdef','')=''),
   unsigned_xdr text NOT NULL,
   legs jsonb NOT NULL,
+  refs jsonb NOT NULL DEFAULT '{}',
   quote_until bigint,
   PRIMARY KEY (attempt_id,variant),
   UNIQUE (attempt_id,variant,body_hash)

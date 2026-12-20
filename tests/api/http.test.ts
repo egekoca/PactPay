@@ -26,6 +26,7 @@ function containerFor(harness: Harness): Container {
     merchantId: harness.merchantId,
     port: 0,
     signingEnabled: true,
+    quoteToleranceBps: 300,
   }
   const services = {
     ...harness.services,
@@ -250,4 +251,44 @@ test('A participant only ever receives the body for a plan that holds their shar
   assert.deepEqual(plans.find((plan) => plan.variant === 'A')?.signedBy, ['ege'])
   // One signature is not a collection. The settled amount stays at zero.
   assert.equal(room.body.settledAmount, '0.0000000')
+})
+
+test('A stale If-Match is refused with 412 and a flood is refused with 429', async (t) => {
+  const harness = await createHarness()
+  const client = await startClient(harness)
+  t.after(async () => {
+    await client.close()
+    await harness.close()
+  })
+  const session = await client.send('POST', '/v1/merchant/session', { key: 'test-key' })
+  const asMerchant = { cookie: String(session.cookie) }
+  const created = await client.send('POST', '/v1/orders', orderBody(harness, 'Z-1'), asMerchant)
+  const orderId = String(created.body.orderId)
+  const view = await client.send('GET', `/v1/orders/${orderId}`, undefined, asMerchant)
+  const version = Number(view.body.version)
+
+  const stale = await client.send(
+    'POST',
+    `/v1/orders/${orderId}/attempts`,
+    {},
+    { ...asMerchant, 'if-match': `"${version - 1}"` },
+  )
+  assert.equal(stale.status, 412)
+  assert.equal(stale.body.code, 'stale_version')
+
+  // The current version is accepted, so the gate blocks staleness rather than every caller.
+  const current = await client.send(
+    'POST',
+    `/v1/orders/${orderId}/attempts`,
+    {},
+    { ...asMerchant, 'if-match': `"${version}"` },
+  )
+  assert.notEqual(current.status, 412)
+
+  let throttled = 0
+  for (let attempt = 0; attempt < 140; attempt += 1) {
+    const response = await client.send('GET', `/v1/orders/${orderId}`, undefined, asMerchant)
+    if (response.status === 429) throttled += 1
+  }
+  assert.ok(throttled > 0, 'the limiter must refuse a sustained flood')
 })

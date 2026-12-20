@@ -7,6 +7,7 @@ import type {
   ParticipantRecord,
   PlanRecord,
   PublishJob,
+  RefundRecord,
   SettlementRecord,
   Store,
 } from '../../application/ports.ts'
@@ -21,6 +22,7 @@ import {
   toParticipant,
   toPlan,
   toPublishJob,
+  toRefund,
   toSettlement,
 } from './rows.ts'
 import { isUniqueViolation, type Sql } from './sql.ts'
@@ -51,19 +53,20 @@ async function insertOrder(tx: Sql, order: OrderRecord): Promise<void> {
 }
 
 async function readParts(sql: Sql, orderId: string) {
-  const [participants, attempts, settlement] = await Promise.all([
+  const [participants, attempts, settlement, refund] = await Promise.all([
     sql.query('SELECT * FROM participants WHERE order_id=$1 ORDER BY participant_id', [orderId]),
     sql.query('SELECT * FROM attempts WHERE order_id=$1 ORDER BY revision DESC LIMIT 1', [orderId]),
     sql.query('SELECT * FROM settlements WHERE order_id=$1', [orderId]),
+    sql.query('SELECT * FROM refunds WHERE order_id=$1', [orderId]),
   ])
-  return { participants, attempts, settlement }
+  return { participants, attempts, settlement, refund }
 }
 
 async function loadSnapshot(sql: Sql, orderId: string): Promise<OrderSnapshot | undefined> {
   const orders = await sql.query('SELECT * FROM orders WHERE id=$1', [orderId])
   const orderRow = orders.rows[0]
   if (!orderRow) return undefined
-  const { participants, attempts, settlement } = await readParts(sql, orderId)
+  const { participants, attempts, settlement, refund } = await readParts(sql, orderId)
   const attemptRow = attempts.rows[0]
   const attempt = attemptRow ? toAttempt(attemptRow) : undefined
   const [plans, approvals] = attempt
@@ -73,6 +76,7 @@ async function loadSnapshot(sql: Sql, orderId: string): Promise<OrderSnapshot | 
       ])
     : [{ rows: [] }, { rows: [] }]
   const settlementRow = settlement.rows[0]
+  const refundRow = refund.rows[0]
   return {
     order: toOrder(orderRow),
     participants: participants.rows.map(toParticipant),
@@ -80,11 +84,46 @@ async function loadSnapshot(sql: Sql, orderId: string): Promise<OrderSnapshot | 
     plans: plans.rows.map(toPlan),
     approvals: approvals.rows.map(toApproval),
     settlement: settlementRow ? toSettlement(settlementRow) : undefined,
+    refund: refundRow ? toRefund(refundRow) : undefined,
   }
 }
 
 const bump = (tx: Sql, orderId: string) =>
   tx.query('UPDATE orders SET version=version+1 WHERE id=$1', [orderId])
+
+async function findOrder(
+  sql: Sql,
+  merchantId: string,
+  bookingRef: string,
+): Promise<OrderRecord | undefined> {
+  const found = await sql.query('SELECT * FROM orders WHERE merchant_id=$1 AND booking_ref=$2', [
+    merchantId,
+    bookingRef,
+  ])
+  const row = found.rows[0]
+  return row ? toOrder(row) : undefined
+}
+
+async function findInvite(sql: Sql, codeDigest: string): Promise<InviteRecord | undefined> {
+  const found = await sql.query('SELECT * FROM invites WHERE code_digest=$1', [codeDigest])
+  const row = found.rows[0]
+  return row ? toInvite(row) : undefined
+}
+
+// A conditional update is the single-use gate; two parallel redemptions cannot both win.
+async function claimInvite(
+  sql: Sql,
+  codeDigest: string,
+  atSeconds: number,
+): Promise<InviteRecord | undefined> {
+  const claimed = await sql.query(
+    `UPDATE invites SET redeemed_at_seconds=$2
+     WHERE code_digest=$1 AND redeemed_at_seconds IS NULL RETURNING *`,
+    [codeDigest, atSeconds],
+  )
+  const row = claimed.rows[0]
+  return row ? toInvite(row) : undefined
+}
 
 export function createStore(sql: Sql): Store {
   return {
@@ -94,29 +133,9 @@ export function createStore(sql: Sql): Store {
         await insertOrder(tx, order)
         await insertMembers(tx, participants, invites)
       }),
-    findOrderByBooking: async (merchantId, bookingRef) => {
-      const found = await sql.query(
-        'SELECT * FROM orders WHERE merchant_id=$1 AND booking_ref=$2',
-        [merchantId, bookingRef],
-      )
-      const row = found.rows[0]
-      return row ? toOrder(row) : undefined
-    },
-    findInvite: async (codeDigest) => {
-      const found = await sql.query('SELECT * FROM invites WHERE code_digest=$1', [codeDigest])
-      const row = found.rows[0]
-      return row ? toInvite(row) : undefined
-    },
-    redeemInvite: async (codeDigest, atSeconds) => {
-      // A conditional update is the single-use gate; two parallel redemptions cannot both win.
-      const claimed = await sql.query(
-        `UPDATE invites SET redeemed_at_seconds=$2
-         WHERE code_digest=$1 AND redeemed_at_seconds IS NULL RETURNING *`,
-        [codeDigest, atSeconds],
-      )
-      const row = claimed.rows[0]
-      return row ? toInvite(row) : undefined
-    },
+    findOrderByBooking: (merchantId, bookingRef) => findOrder(sql, merchantId, bookingRef),
+    findInvite: (codeDigest) => findInvite(sql, codeDigest),
+    redeemInvite: (codeDigest, atSeconds) => claimInvite(sql, codeDigest, atSeconds),
     setParticipantAddress: (orderId, participantId, address) =>
       sql.transaction(async (tx) => {
         await tx.query(
@@ -142,6 +161,10 @@ export function createStore(sql: Sql): Store {
     },
     markStage: (attemptId, stage) => moveStage(sql, attemptId, stage),
     settle: (settlement) => recordSettlement(sql, settlement),
+    readRefund: (orderId) => readRefund(sql, orderId),
+    openRefund: (orderId) => openRefund(sql, orderId),
+    markRefund: (orderId, state, transactionHash) =>
+      markRefund(sql, orderId, state, transactionHash),
     recordIdempotency: (actorId, operation, key, digest, resultRef) =>
       rememberRequest(sql, actorId, operation, key, digest, resultRef),
   }
@@ -193,12 +216,13 @@ async function insertAttempt(
     ],
   )
   for (const plan of plans) {
-    await tx.query('INSERT INTO plans VALUES ($1,$2,$3,$4,$5,$6)', [
+    await tx.query('INSERT INTO plans VALUES ($1,$2,$3,$4,$5,$6,$7)', [
       plan.attemptId,
       plan.variant,
       plan.bodyHash,
       plan.unsignedXdr,
       JSON.stringify(plan.legs),
+      JSON.stringify(plan.references),
       plan.quoteUntilSeconds ?? null,
     ])
   }
@@ -330,6 +354,35 @@ async function recordSettlement(
     if (isUniqueViolation(error)) return 'duplicate'
     throw error
   }
+}
+
+async function readRefund(sql: Sql, orderId: string): Promise<RefundRecord | undefined> {
+  const found = await sql.query('SELECT * FROM refunds WHERE order_id=$1', [orderId])
+  const row = found.rows[0]
+  return row ? toRefund(row) : undefined
+}
+
+// One refund row per order. A repeated request never opens a second payout.
+async function openRefund(sql: Sql, orderId: string): Promise<'opened' | 'exists'> {
+  const written = await sql.query(
+    `INSERT INTO refunds VALUES ($1,NULL,'REQUESTED')
+     ON CONFLICT (order_id) DO NOTHING RETURNING order_id`,
+    [orderId],
+  )
+  return written.rows.length === 1 ? 'opened' : 'exists'
+}
+
+async function markRefund(
+  sql: Sql,
+  orderId: string,
+  state: RefundRecord['state'],
+  transactionHash: string | undefined,
+): Promise<void> {
+  await sql.query('UPDATE refunds SET state=$2, tx_hash=COALESCE($3,tx_hash) WHERE order_id=$1', [
+    orderId,
+    state,
+    transactionHash ?? null,
+  ])
 }
 
 async function rememberRequest(

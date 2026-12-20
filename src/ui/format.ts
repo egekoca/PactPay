@@ -1,7 +1,15 @@
-export function trimAmount(decimal: string): string {
-  if (!decimal.includes('.')) return decimal
-  const trimmed = decimal.replace(/0+$/, '').replace(/\.$/, '')
-  return trimmed === '' ? '0' : trimmed
+function groupDigits(whole: string, separator: string): string {
+  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, separator)
+}
+
+// Amounts stay strings end to end. Grouping and the decimal mark are applied to the digits
+// themselves so no value ever passes through a float on its way to the screen.
+export function formatAmount(decimal: string, language: string): string {
+  const turkish = language === 'tr'
+  const [whole = '0', fraction = ''] = decimal.split('.')
+  const trimmed = fraction.replace(/0+$/, '')
+  const shown = trimmed.length < 2 ? trimmed.padEnd(2, '0') : trimmed
+  return `${groupDigits(whole, turkish ? '.' : ',')}${turkish ? ',' : '.'}${shown}`
 }
 
 export function shortAddress(address: string): string {

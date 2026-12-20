@@ -21,16 +21,22 @@ function legViews(plan: PlanTerms, snapshot: OrderSnapshot): LegView[] {
   }))
 }
 
-function planView(plan: PlanTerms, snapshot: OrderSnapshot): PlanView {
+function planView(
+  plan: PlanTerms,
+  snapshot: OrderSnapshot,
+  viewerId: string | undefined,
+): PlanView {
   const record = snapshot.plans.find((entry) => entry.variant === plan.variant)
   const windows = snapshot.attempt?.windows
   const signedBy = snapshot.approvals
     .filter((entry) => entry.variant === plan.variant && entry.bodyHash === record?.bodyHash)
     .map((entry) => entry.participantId)
   const primary = plan.variant === 'A'
+  const reference = viewerId === undefined ? undefined : record?.references[viewerId]
   return {
     variant: plan.variant,
     legs: legViews(plan, snapshot),
+    ...(reference ? { referenceAmount: reference } : {}),
     startSeconds: (primary ? windows?.primaryStartSeconds : windows?.backupStartSeconds) ?? 0,
     endSeconds: (primary ? windows?.primaryEndSeconds : windows?.backupEndSeconds) ?? 0,
     ...(record ? { bodyHash: record.bodyHash } : {}),
@@ -64,6 +70,7 @@ export function buildOrderView(
   config: StellarConfig,
 ): OrderView {
   const { order, attempt } = snapshot
+  const viewerId = viewer.role === 'participant' ? viewer.participantId : undefined
   const receipt = receiptView(snapshot, config)
   return {
     id: order.id,
@@ -83,10 +90,10 @@ export function buildOrderView(
       displayName: participant.displayName,
       ...(participant.address ? { address: participant.address } : {}),
     })),
-    plans: order.terms.plans.map((plan) => planView(plan, snapshot)),
+    plans: order.terms.plans.map((plan) => planView(plan, snapshot, viewerId)),
     ...(receipt ? { receipt } : {}),
     backupReleased: order.releasedVariant === 'B',
-    ...(viewer.role === 'participant' ? { viewerId: viewer.participantId } : {}),
+    ...(viewerId ? { viewerId } : {}),
     viewerRole: viewer.role,
   }
 }

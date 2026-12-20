@@ -2,6 +2,7 @@ import { attemptHoldsChannel } from '../domain/lifecycle.ts'
 import { planPayers } from '../domain/terms.ts'
 import { buildWindows, windowsDisjoint } from '../domain/windows.ts'
 import type { AttemptRecord, OrderSnapshot, PlanRecord, Services } from './ports.ts'
+import { readPlanQuote } from './quotes.ts'
 import { fail, type Outcome, succeed } from './result.ts'
 
 export type OpenAttemptCommand = Readonly<{ orderId: string; merchantId: string }>
@@ -18,6 +19,29 @@ function addressBook(
     book[participantId] = participant.address
   }
   return book
+}
+
+type QuoteBook = Readonly<Record<string, Readonly<Record<string, string>>>>
+type QuoteOutcome =
+  Readonly<{ ok: true; references: QuoteBook }> | Readonly<{ ok: false; detail: string }>
+
+// A conversion cap that no live route supports must not reach a payer's wallet at all.
+async function readQuotes(
+  services: Services,
+  snapshot: OrderSnapshot,
+  book: Readonly<Record<string, string>>,
+): Promise<QuoteOutcome> {
+  const references: Record<string, Readonly<Record<string, string>>> = {}
+  for (const plan of snapshot.order.terms.plans) {
+    const reading = await readPlanQuote(services, snapshot.order.terms, plan, book)
+    if (!reading.ok) return { ok: false, detail: `plan ${plan.variant} quote ${reading.detail}` }
+    references[plan.variant] = Object.fromEntries(
+      reading.legs.flatMap((leg) =>
+        leg.referenceAmount === undefined ? [] : [[leg.payerId, leg.referenceAmount]],
+      ),
+    )
+  }
+  return { ok: true, references }
 }
 
 export async function openAttempt(
@@ -42,6 +66,8 @@ export async function openAttempt(
     snapshot.order.backupHoldSeconds,
   )
   if (!windowsDisjoint(windows)) return fail('invalid_terms', 'plan windows overlap')
+  const quoted = await readQuotes(services, snapshot, book)
+  if (!quoted.ok) return fail('invalid_terms', quoted.detail)
   const revision = (snapshot.attempt?.revision ?? 0) + 1
   const sequence = (BigInt(status.channelSequence) + 1n).toString()
   const built = await services.ledger.buildPlans({
@@ -64,7 +90,11 @@ export async function openAttempt(
     stage: 'COLLECTING',
     expectedHash: undefined,
   }
-  const plans: PlanRecord[] = built.map((plan) => ({ attemptId, ...plan }))
+  const plans: PlanRecord[] = built.map((plan) => ({
+    attemptId,
+    ...plan,
+    references: quoted.references[plan.variant] ?? {},
+  }))
   await services.store.openAttempt(attempt, plans)
   services.notifier.publish(snapshot.order.id, snapshot.order.version)
   return succeed({ attemptId, revision, sequence })

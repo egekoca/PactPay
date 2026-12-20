@@ -42,6 +42,7 @@ PACTPAY_CHANNEL_SECRET=S... PACTPAY_NETWORK=TESTNET npm run dev:api
 | `PACTPAY_DATABASE_URL` | unset | PostgreSQL connection string. Unset uses in-memory PGlite. |
 | `PACTPAY_MERCHANT_KEY` | `pactpay-dev-merchant` | Development merchant sign-in key. |
 | `PACTPAY_HORIZON_URL` | network default | Horizon endpoint |
+| `PACTPAY_QUOTE_TOLERANCE_BPS` | `300` | Allowed drift between a signed conversion cap and the live reference |
 | `PORT` | `8787` | API port |
 
 | Command | Result |
@@ -50,6 +51,7 @@ PACTPAY_CHANNEL_SECRET=S... PACTPAY_NETWORK=TESTNET npm run dev:api
 | `npm run dev:api` / `npm run dev` | API and web client |
 | `npm run demo` | Offline Stellar evidence replay |
 | `npm run testnet` | Provisions fresh Testnet accounts and records the three protocol scenarios |
+| `npm run testnet:fx` | Builds a Testnet market, settles a mixed asset plan under a signed cap and refunds it |
 | `npm run policy` | Layer boundaries, unsafe patterns and text rules |
 | `npm run format` | Apply formatting and safe fixes |
 | `npm run review` | Internal evidence worksheet. Empty entries have no score. |
@@ -59,9 +61,11 @@ real Testnet transactions. They need public network access and take a few minute
 
 ## Verified on Stellar Testnet
 
-Produced by `node scripts/live-demo.mjs`, which drives the shipped HTTP API and publish worker.
-Full records are in [docs/live-demo-evidence.json](docs/live-demo-evidence.json) and
-[docs/testnet-evidence.json](docs/testnet-evidence.json).
+Produced by `node scripts/live-demo.mjs` and `node scripts/testnet-fx-refund.mjs`, which drive the
+shipped HTTP API and publish worker. Full records are in
+[docs/live-demo-evidence.json](docs/live-demo-evidence.json),
+[docs/testnet-evidence.json](docs/testnet-evidence.json) and
+[docs/testnet-fx-refund-evidence.json](docs/testnet-fx-refund-evidence.json).
 
 | Claim | Evidence |
 | --- | --- |
@@ -71,6 +75,9 @@ Full records are in [docs/live-demo-evidence.json](docs/live-demo-evidence.json)
 | The backup settles alone when the main plan expires | [`af9c7e35...bcda`](https://stellar.expert/explorer/testnet/tx/af9c7e35a1e9c7c3d34177ff2e626ff4314d965eed1e2b7a2a3d4574452cbcda) ledger 6351813, merchant 300 to 600, third payer unchanged at 900 |
 | The expired main plan is rejected by the network | Scenario 2, plan A refused with `tx_too_late` |
 | Redirecting the recipient invalidates every signature | Scenario 3, server returns `body_mismatch`, network returns `tx_failed` with `op_bad_auth`, no balance moves |
+| A payer funds a share from another asset under a signed cap | [`516cdd70...b20e`](https://stellar.expert/explorer/testnet/tx/516cdd70d1e32017f93c7eacae42f2bc3093490bb2f0118ddb90b39d4b1ab20e) ledger 6352687. Live reference 300 XLM, signed cap 303 XLM, actually spent 300 XLM, merchant still received exactly 300 PPUSD |
+| A refund reaches the original payers only once | [`89f1f2cc...a45e`](https://stellar.expert/explorer/testnet/tx/89f1f2ccaeff6428c6e131f405d8e6b96d31e032c54e3f06174b05ef03d7a45e). Merchant 300 to 0, both payers made whole, a second request returns 409 |
+| A payer with no trustline blocks the refund before it is signed | The same run, 409 `not_ready` naming the account that cannot receive the asset |
 
 `PPUSD` is a project test asset issued by the script, not Circle USDC. The payer keypairs in these
 runs are generated locally and stand in for three independent browser wallets. The browser wallet
@@ -91,6 +98,11 @@ browser profiles yet.
   hash the server froze, so an approval for plan A can never release plan B.
 - [The publish worker](src/application/publish.ts) persists the expected hash before broadcast and
   reconciles by that hash after a disconnection.
+- [The rate guard](src/application/quotes.ts) prices every converting leg against Horizon strict
+  receive paths. A cap outside the band, or no route at all, refuses the attempt before a wallet
+  sees it, and the reference is read again before the channel signs.
+- [Refunds](src/application/refunds.ts) return the settled plan total to its actual payers as a
+  separate transaction the merchant signs. One refund per order.
 - [The schema](db/schema.sql) enforces one live attempt per order, one busy channel, one settlement
   per order and one publication per attempt, including while an outcome is `UNKNOWN`.
 
@@ -111,8 +123,9 @@ db, scripts, tests, design, docs, public
 
 A mainnet deployment, a merchant pilot and an observed three-person session are not done. The
 browser wallet flow needs a recorded run across three real profiles. Multi-process PostgreSQL race
-testing, a persistent encrypted envelope store, refunds and the optional cross-asset path payment
-are designed but not shipped. Review dependency and asset licenses before any public release.
+testing and a persistent encrypted envelope store are designed but not shipped. The refund flow has
+no screen yet, so the fact that a payer who funded a share in XLM is refunded in the target asset is
+documented but not yet disclosed in the interface. Review dependency and asset licenses before any public release.
 
 ## For developers
 

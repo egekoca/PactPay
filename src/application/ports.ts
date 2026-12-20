@@ -39,6 +39,7 @@ export type PlanRecord = Readonly<{
   unsignedXdr: string
   quoteUntilSeconds: number | undefined
   legs: readonly PaymentLeg[]
+  references: Readonly<Record<string, string>>
 }>
 export type ApprovalRecord = Readonly<{
   attemptId: string
@@ -47,6 +48,11 @@ export type ApprovalRecord = Readonly<{
   participantId: string
   signerAddress: string
   signatureBase64: string
+}>
+export type RefundRecord = Readonly<{
+  orderId: string
+  state: 'REQUESTED' | 'SUBMITTED' | 'UNKNOWN' | 'CONFIRMED' | 'FAILED'
+  transactionHash: string | undefined
 }>
 export type SettlementRecord = Readonly<{
   orderId: string
@@ -76,6 +82,7 @@ export type OrderSnapshot = Readonly<{
   plans: readonly PlanRecord[]
   approvals: readonly ApprovalRecord[]
   settlement: SettlementRecord | undefined
+  refund: RefundRecord | undefined
 }>
 
 export type Clock = Readonly<{ nowSeconds: () => number }>
@@ -125,6 +132,16 @@ export type CreditFacts = Readonly<{
   credits: readonly Readonly<{ destination: string; asset: AssetRef; amount: string }>[]
 }>
 
+export type QuoteProbe = Readonly<{
+  sourceAsset: AssetRef
+  targetAsset: AssetRef
+  targetAmount: string
+  sourceAddress: string
+}>
+export type QuoteReading =
+  | Readonly<{ kind: 'quoted'; sourceAmount: string }>
+  | Readonly<{ kind: 'unavailable'; detail: string }>
+
 export type ReadinessProbe = Readonly<{
   destination: string
   targetAsset: AssetRef
@@ -139,6 +156,15 @@ export type LedgerStatus = Readonly<{
   channelSequence: string
 }>
 
+export type RefundBuild = Readonly<{
+  merchant: string
+  asset: AssetRef
+  payouts: readonly Readonly<{ destination: string; amount: string }>[]
+  memo: string
+  validSeconds: number
+}>
+export type BuiltRefund = Readonly<{ bodyHash: string; unsignedXdr: string }>
+
 export type LedgerPort = Readonly<{
   network: StellarNetwork
   networkPassphrase: string
@@ -152,6 +178,9 @@ export type LedgerPort = Readonly<{
   lookup: (transactionHash: string) => Promise<LookupOutcome>
   credits: (transactionHash: string) => Promise<CreditFacts | undefined>
   readiness: (probe: ReadinessProbe) => Promise<Readiness>
+  quote: (probe: QuoteProbe) => Promise<QuoteReading>
+  buildRefund: (request: RefundBuild) => Promise<BuiltRefund>
+  canReceive: (address: string, asset: AssetRef) => Promise<boolean>
 }>
 
 export type Store = Readonly<{
@@ -176,6 +205,13 @@ export type Store = Readonly<{
   markSubmitting: (attemptId: string, expectedHash: string) => Promise<void>
   markStage: (attemptId: string, stage: AttemptStage) => Promise<void>
   settle: (settlement: SettlementRecord) => Promise<'settled' | 'duplicate'>
+  readRefund: (orderId: string) => Promise<RefundRecord | undefined>
+  openRefund: (orderId: string) => Promise<'opened' | 'exists'>
+  markRefund: (
+    orderId: string,
+    state: RefundRecord['state'],
+    transactionHash: string | undefined,
+  ) => Promise<void>
   recordIdempotency: (
     actorId: string,
     operation: string,
@@ -187,7 +223,11 @@ export type Store = Readonly<{
 
 export type Notifier = Readonly<{ publish: (orderId: string, version: number) => void }>
 
+// The band is a team decision, not a protocol rule, so it travels with the services.
+export type Policy = Readonly<{ quoteToleranceBps: number; quoteHoldSeconds: number }>
+
 export type Services = Readonly<{
+  policy: Policy
   clock: Clock
   ids: Ids
   ledger: LedgerPort

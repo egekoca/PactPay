@@ -2,9 +2,9 @@ import { useState } from 'react'
 import type { OrderView } from '../contracts/view.ts'
 import { InviteList, type OrderDraft, OrderForm } from './components/OrderForm.tsx'
 import { ReceiptCard } from './components/Receipt.tsx'
-import { StatusBadge, stageLabel } from './components/Status.tsx'
+import { StatusLine, stageLabel } from './components/Status.tsx'
 import type { Phrases } from './copy.ts'
-import { trimAmount, windowLabel } from './format.ts'
+import { formatAmount, windowLabel } from './format.ts'
 import { type MerchantAction, useMerchantOrder } from './useMerchantOrder.ts'
 import { useOrderStream } from './useOrderStream.ts'
 
@@ -75,13 +75,15 @@ function OrderPanel({
   return (
     <section className="card" aria-labelledby="order-title">
       <h2 id="order-title">{order.bookingRef}</h2>
-      <StatusBadge kind={stage.kind} label={stage.label} />
+      <StatusLine stage={stage} />
       <p className="money total">
-        {`${trimAmount(order.settledAmount)} / ${trimAmount(order.targetTotalAmount)} ${unit}`}
+        {`${formatAmount(order.settledAmount, language)} / ${formatAmount(order.targetTotalAmount, language)} ${unit}`}
       </p>
       <PlanRows order={order} phrases={phrases} language={language} />
       <Actions disabled={order.stage !== undefined} phrases={phrases} onAction={onAction} />
-      {order.receipt ? <ReceiptCard receipt={order.receipt} phrases={phrases} /> : null}
+      {order.receipt ? (
+        <ReceiptCard receipt={order.receipt} phrases={phrases} language={language} />
+      ) : null}
     </section>
   )
 }

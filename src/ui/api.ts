@@ -12,6 +12,7 @@ export type PlanBody = Readonly<{
   unsignedXdr: string
   yourTargetAmount: string
   yourSourceMaxAmount: string | null
+  yourReferenceAmount: string | null
   networkPassphrase: string
 }>
 

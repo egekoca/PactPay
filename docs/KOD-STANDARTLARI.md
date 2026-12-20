@@ -56,7 +56,7 @@ if (fact === 'unresolved') return waitForReconciliation()
 
 ## 4. Mimari sözleşme
 
-Bugünkü uygulama tek TypeScript projesidir. Mevcut üretim klasörleri `src/domain` ve `src/brand`. Diğer satırlar yeni özellik geldikçe açılacak sınırları gösterir. Boş klasörler ve çalışmayan servisler eklemeyin.
+Bugünkü uygulama tek TypeScript projesidir ve aşağıdaki yedi katmanın tamamı yazılmıştır: `src/domain`, `src/contracts`, `src/application`, `src/adapters`, `src/bootstrap`, `src/ui` ve `src/brand`. İçe aktarma matrisi `scripts/layers.mjs` içinde zorunlu tutulur ve `npm run policy` her katman ihlalini hata olarak döndürür. Yeni bir katman açmadan önce kuralı ve testini ekleyin. Boş klasörler ve çalışmayan servisler eklemeyin.
 
 | Katman | İçeri alabilir | Yapmamalı |
 | --- | --- | --- |
@@ -67,6 +67,8 @@ Bugünkü uygulama tek TypeScript projesidir. Mevcut üretim klasörleri `src/do
 | brand | brand, izinli arayüz paketleri ve tasarım CSS’i | Ödeme, sunucu veya veri deposu kullanmak |
 | ui | ui, brand, contracts ve izinli arayüz paketleri | Doğrudan imzalama servisini veya veritabanını çağırmak |
 | bootstrap | Uygulama katmanlarını bağlar | Para hesabı veya gönderim kararı üretmek |
+
+`PactPay-Kod-Standartlari.pdf` sayfa 4'teki mimari tablosu application, adapters, contracts, ui ve bootstrap satırlarını hâlâ "Planlandı" gösterir. PDF 20 Aralık sabahının durumudur; güncel durum bu dosyadaki tablodur.
 
 HTTP isteğini adaptör karşılar, yetkilendirir ve doğrular. Use case güncel kayıtları portlardan alır. Domain saf kararı verir. Uygulama, sipariş sürümüne bağlı yazmayı ve yayın görevini aynı veritabanı işleminde kalıcılaştırır. Ağ çağrısı satır kilidi serbest bırakıldıktan sonra yapılır. Yalnızca doğrulanmış makbuz ekrana başarı olarak yansır. Sunucu ve tarayıcı giriş noktaları ayrı kalır. Derleme paketlerini inceleyin.
 

@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify'
 import { systemClock } from '../adapters/system/clock.ts'
 import type { Container } from './container.ts'
+import { createThrottle, problem, readCookie, sessionCookie } from './http.ts'
 import { registerMerchantRoutes } from './routes/merchant.ts'
 import { registerParticipantRoutes } from './routes/participant.ts'
 import { registerReadRoutes } from './routes/read.ts'
@@ -8,9 +9,30 @@ import { createSessionStore, type SessionStore } from './sessions.ts'
 
 export type App = Readonly<{ app: FastifyInstance; sessions: SessionStore }>
 
+const requestsPerMinute = 120
+
 export function createApp(container: Container, nowSeconds = systemClock.nowSeconds): App {
   const sessions = createSessionStore(nowSeconds)
   const app = Fastify({ logger: false, bodyLimit: 262_144 })
+  // A documented bodyless POST, such as asking for a refund offer, must not be a parse error.
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_request, body, done) => {
+    const text = typeof body === 'string' ? body.trim() : ''
+    if (text === '') return done(null, {})
+    try {
+      return done(null, JSON.parse(text))
+    } catch (error) {
+      return done(error as Error, undefined)
+    }
+  })
+  const throttle = createThrottle(requestsPerMinute, 60_000, () => nowSeconds() * 1000)
+  app.addHook('onRequest', async (request, reply) => {
+    // A session is the billable actor. Without one the connection address is the next best key.
+    const key = readCookie(request, sessionCookie) ?? request.ip
+    if (!throttle.allow(key)) {
+      return problem(reply, 429, 'too_many_requests', 'slow down and retry shortly')
+    }
+    return undefined
+  })
   app.get('/v1/health', async () => ({
     network: container.config.stellar.network,
     signingEnabled: container.config.signingEnabled,

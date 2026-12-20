@@ -6,6 +6,7 @@ import type {
   ParticipantRecord,
   PlanRecord,
   PublishJob,
+  RefundRecord,
   SettlementRecord,
 } from '../../application/ports.ts'
 import { formatUnits } from '../../domain/amount.ts'
@@ -85,6 +86,7 @@ export function toPlan(row: SqlRow): PlanRecord {
         ? undefined
         : count(row.quote_until),
     legs: row.legs as readonly PaymentLeg[],
+    references: (row.refs ?? {}) as Readonly<Record<string, string>>,
   }
 }
 
@@ -107,6 +109,14 @@ export function toSettlement(row: SqlRow): SettlementRecord {
     transactionHash: text(row.tx_hash),
     ledgerSequence: count(row.ledger),
     creditedAmount: formatUnits(BigInt(text(row.credited_units))),
+  }
+}
+
+export function toRefund(row: SqlRow): RefundRecord {
+  return {
+    orderId: text(row.order_id),
+    state: text(row.state) as RefundRecord['state'],
+    transactionHash: maybeText(row.tx_hash),
   }
 }
 

@@ -1,5 +1,8 @@
 import { Account, Asset, Memo, Operation, TransactionBuilder } from '@stellar/stellar-sdk'
-import type { BuildRequest, BuiltPlan } from '../../application/ports.ts'
+import type { BuildRequest, BuiltPlan, RefundBuild } from '../../application/ports.ts'
+
+type BuildRefundRequest = RefundBuild
+
 import type { AssetRef } from '../../domain/asset.ts'
 import { isNativeAsset, sameAsset } from '../../domain/asset.ts'
 import type { PaymentLeg, PlanTerms } from '../../domain/terms.ts'
@@ -56,6 +59,31 @@ function buildOne(
     quoteUntilSeconds: plan.legs.some((leg) => leg.sourceMaxAmount) ? bounds.maxTime : undefined,
     legs: plan.legs,
   }
+}
+
+export function buildRefundBody(
+  request: BuildRefundRequest,
+  config: StellarConfig,
+  sequence: string,
+): Readonly<{ bodyHash: string; unsignedXdr: string }> {
+  const previous = (BigInt(sequence) - 1n).toString()
+  const builder = new TransactionBuilder(new Account(request.merchant, previous), {
+    networkPassphrase: config.networkPassphrase,
+    fee: config.baseFeeStroops,
+    timebounds: { minTime: '0', maxTime: String(request.validSeconds) },
+  })
+  for (const payout of request.payouts) {
+    builder.addOperation(
+      Operation.payment({
+        source: request.merchant,
+        destination: payout.destination,
+        asset: toAsset(request.asset),
+        amount: payout.amount,
+      }),
+    )
+  }
+  const transaction = builder.addMemo(Memo.text(request.memo.slice(0, 28))).build()
+  return { bodyHash: toHex(transaction.hash()), unsignedXdr: transaction.toXDR() }
 }
 
 export function buildPlans(request: BuildRequest, config: StellarConfig): readonly BuiltPlan[] {

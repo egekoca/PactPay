@@ -3,8 +3,9 @@ import { toOrderTerms } from '../../adapters/view/fromInput.ts'
 import { openAttempt } from '../../application/attempt.ts'
 import { createOrder } from '../../application/createOrder.ts'
 import { reconcile } from '../../application/publish.ts'
+import { offerRefund, submitRefund } from '../../application/refunds.ts'
 import { releaseOrder } from '../../application/release.ts'
-import { createOrderSchema, releaseOrderSchema } from '../../contracts/order.ts'
+import { createOrderSchema, refundSchema, releaseOrderSchema } from '../../contracts/order.ts'
 import type { Container } from '../container.ts'
 import {
   digestOf,
@@ -13,6 +14,7 @@ import {
   sessionOf,
   setSessionCookie,
   statusFor,
+  versionMismatch,
 } from '../http.ts'
 import type { SessionStore } from '../sessions.ts'
 
@@ -87,6 +89,11 @@ async function postAttempt(context: Context, request: FastifyRequest, reply: Fas
     return problem(reply, 503, 'no_channel', 'no fee channel is configured on this server')
   }
   const { id } = request.params as { id: string }
+  const current = await context.container.services.store.readSnapshot(id)
+  if (!current) return problem(reply, 404, 'not_found', 'order does not exist')
+  if (versionMismatch(request, current.order.version)) {
+    return problem(reply, 412, 'stale_version', 'reload the order and try again')
+  }
   const result = await openAttempt(context.container.services, { orderId: id, merchantId })
   if (!result.ok) return problem(reply, statusFor(result.error), result.error, result.detail)
   return reply.status(201).send(result.value)
@@ -98,6 +105,11 @@ async function postRelease(context: Context, request: FastifyRequest, reply: Fas
   const { id } = request.params as { id: string }
   const parsed = releaseOrderSchema.safeParse(request.body)
   if (!parsed.success) return problem(reply, 422, 'invalid_body', parsed.error.message)
+  const current = await context.container.services.store.readSnapshot(id)
+  if (!current) return problem(reply, 404, 'not_found', 'order does not exist')
+  if (versionMismatch(request, current.order.version)) {
+    return problem(reply, 412, 'stale_version', 'reload the order and try again')
+  }
   const replay = await guardReplay(
     context,
     merchantId,
@@ -127,6 +139,24 @@ async function postReconcile(context: Context, request: FastifyRequest, reply: F
   return reply.send(report ?? { stage: 'none', detail: 'nothing to reconcile' })
 }
 
+async function postRefund(context: Context, request: FastifyRequest, reply: FastifyReply) {
+  const merchantId = merchantIdOf(request, context.sessions)
+  if (!merchantId) return problem(reply, 403, 'forbidden', 'merchant only')
+  const { id } = request.params as { id: string }
+  const body = request.body as { signedXdr?: unknown } | undefined
+  if (body?.signedXdr === undefined) {
+    // Step one returns the body the merchant must sign. It moves nothing on its own.
+    const offer = await offerRefund(context.container.services, id, merchantId)
+    if (!offer.ok) return problem(reply, statusFor(offer.error), offer.error, offer.detail)
+    return reply.status(201).send(offer.value)
+  }
+  const parsed = refundSchema.safeParse(request.body)
+  if (!parsed.success) return problem(reply, 422, 'invalid_body', parsed.error.message)
+  const sent = await submitRefund(context.container.services, id, merchantId, parsed.data.signedXdr)
+  if (!sent.ok) return problem(reply, statusFor(sent.error), sent.error, sent.detail)
+  return reply.send(sent.value)
+}
+
 export function registerMerchantRoutes(
   app: FastifyInstance,
   container: Container,
@@ -138,4 +168,5 @@ export function registerMerchantRoutes(
   app.post('/v1/orders/:id/attempts', (request, reply) => postAttempt(context, request, reply))
   app.post('/v1/orders/:id/release', (request, reply) => postRelease(context, request, reply))
   app.post('/v1/orders/:id/reconcile', (request, reply) => postReconcile(context, request, reply))
+  app.post('/v1/orders/:id/refunds', (request, reply) => postRefund(context, request, reply))
 }

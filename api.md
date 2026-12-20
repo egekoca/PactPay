@@ -1,6 +1,6 @@
 # Önerilen HTTP sözleşmesi
 
-Bu dokümandaki API henüz uygulanmadı. Aşağıda gösterilen alanlar örnek değerlerdir. Her mutasyon için yetki, kapsam doğrulaması, Idempotency-Key ve var olan kaynaklarda If-Match sürümü aranır. İlk oluşturma sürüm gerektirmez. İşletmenin kimliği oturumdan türetilir.
+Bu dokümandaki uçların tamamı `src/bootstrap/routes/` altında uygulandı. Aşağıdaki alanlar örnek değerlerdir. Her mutasyon için yetki, kapsam doğrulaması, Idempotency-Key ve var olan kaynaklarda If-Match sürümü aranır. İlk oluşturma sürüm gerektirmez. İşletmenin kimliği oturumdan türetilir.
 
 ## Önerilen uçlar
 
@@ -15,7 +15,7 @@ Bu dokümandaki API henüz uygulanmadı. Aşağıda gösterilen alanlar örnek d
 | POST /v1/orders/{id}/release | İşletme | Varyantı açıkça belirt ve uygunluğunu kontrol ederek yayın işini sıraya al. |
 | GET /v1/orders/{id}/events | Oda üyesi | SSE durum akışı. Yeniden bağlanmada Last-Event-ID kullan, sürüm boşluğunda güncel durumu yeniden oku. |
 | GET /v1/orders/{id}/receipt | Yetkili taraf | Ağ, başarılı hash, defter numarası ve satıcıya ulaşan toplam. |
-| POST /v1/orders/{id}/refunds | İşletme | Bir tam iade için yeni onay akışı başlat. İşletme yeni iade işlemini ayrıca imzalar. |
+| POST /v1/orders/{id}/refunds | İşletme | Gövdesiz çağrı imzalanacak iade işlemini döner. `signedXdr` ile çağrı onu yayınlar. Sipariş başına tek iade. |
 
 ## Sipariş örneği
 

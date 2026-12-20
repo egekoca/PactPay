@@ -1,22 +1,26 @@
 import type { OrderView } from '../../contracts/view.ts'
 import type { Phrases } from '../copy.ts'
-import { shortAddress, trimAmount } from '../format.ts'
+import { formatAmount, shortAddress } from '../format.ts'
 import { StatusBadge } from './Status.tsx'
 
 const unitOf = (label: string) => label.split(':')[0] ?? label
 
-export function Totals({ order, phrases }: { order: OrderView; phrases: Phrases }) {
+export function Totals({
+  order,
+  phrases,
+  language,
+}: {
+  order: OrderView
+  phrases: Phrases
+  language: string
+}) {
   const unit = unitOf(order.targetAssetLabel)
   return (
     <div className="totals">
       <p className="note">{phrases.groupTotal}</p>
-      <p className="money">
-        {trimAmount(order.targetTotalAmount)} {unit}
-      </p>
+      <p className="money">{`${formatAmount(order.targetTotalAmount, language)} ${unit}`}</p>
       <p className="note">{phrases.collected}</p>
-      <p className="money">
-        {trimAmount(order.settledAmount)} {unit}
-      </p>
+      <p className="money">{`${formatAmount(order.settledAmount, language)} ${unit}`}</p>
       <p className="note">{phrases.signatureNotPayment}</p>
     </div>
   )

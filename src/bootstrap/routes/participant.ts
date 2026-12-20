@@ -3,7 +3,7 @@ import { submitApproval } from '../../application/approvals.ts'
 import { bindAddress, redeemInvite } from '../../application/membership.ts'
 import { approvalSchema, joinOrderSchema, redeemInviteSchema } from '../../contracts/order.ts'
 import type { Container } from '../container.ts'
-import { problem, sessionOf, setSessionCookie, statusFor } from '../http.ts'
+import { problem, sessionOf, setSessionCookie, statusFor, versionMismatch } from '../http.ts'
 import type { SessionStore } from '../sessions.ts'
 
 type Context = Readonly<{ container: Container; sessions: SessionStore }>
@@ -58,6 +58,7 @@ async function getPlanBody(context: Context, request: FastifyRequest, reply: Fas
     unsignedXdr: plan.unsignedXdr,
     yourTargetAmount: leg.targetAmount,
     yourSourceMaxAmount: leg.sourceMaxAmount ?? null,
+    yourReferenceAmount: plan.references[member.participantId] ?? null,
     networkPassphrase: context.container.config.stellar.networkPassphrase,
   })
 }
@@ -72,6 +73,9 @@ async function postApproval(context: Context, request: FastifyRequest, reply: Fa
     return problem(reply, 403, 'forbidden', 'a session may only submit its own signature')
   }
   const snapshot = await context.container.services.store.readSnapshot(member.orderId)
+  if (snapshot && versionMismatch(request, snapshot.order.version)) {
+    return problem(reply, 412, 'stale_version', 'reload the order and try again')
+  }
   const plan = snapshot?.plans.find((entry) => entry.variant === parsed.data.variant)
   // The path hash and the body the server froze must agree before any signature is examined.
   if (!plan || plan.bodyHash !== hash) {

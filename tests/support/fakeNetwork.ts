@@ -1,4 +1,11 @@
-import { type Asset, Keypair, Networks, TransactionBuilder } from '@stellar/stellar-sdk'
+import {
+  Account,
+  Asset,
+  Keypair,
+  Networks,
+  Operation,
+  TransactionBuilder,
+} from '@stellar/stellar-sdk'
 import type { StellarConfig } from '../../src/adapters/stellar/config.ts'
 import { buildPlans } from '../../src/adapters/stellar/plans.ts'
 import { assemble, bodyHashOf, verifyApproval } from '../../src/adapters/stellar/signatures.ts'
@@ -7,6 +14,8 @@ import type {
   LedgerPort,
   LedgerStatus,
   LookupOutcome,
+  QuoteProbe,
+  QuoteReading,
   Readiness,
   SubmitOutcome,
 } from '../../src/application/ports.ts'
@@ -20,6 +29,8 @@ export type FakeNetwork = Readonly<{
   nowSeconds: () => number
   setFresh: (fresh: boolean) => void
   setReadiness: (readiness: Readiness) => void
+  setQuote: (reading: QuoteReading) => void
+  setCanReceive: (open: boolean) => void
   dropSubmissions: (drop: boolean) => void
   submissions: () => number
 }>
@@ -109,6 +120,8 @@ export function createFakeNetwork(startSeconds = 1_700_000_000): FakeNetwork {
   let ledgerSequence = 5_000
   let submissions = 0
   let readiness: Readiness = { spendable: true, recipientsReady: true }
+  let quoting: QuoteReading = { kind: 'quoted', sourceAmount: '100' }
+  let receiving = true
   const included = new Map<string, Included>()
 
   const refusal = (transaction: FullTransaction): string | undefined => {
@@ -170,6 +183,30 @@ export function createFakeNetwork(startSeconds = 1_700_000_000): FakeNetwork {
       return included.get(transactionHash)
     },
     readiness: async () => readiness,
+    quote: async (_probe: QuoteProbe) => quoting,
+    canReceive: async () => receiving,
+    buildRefund: async (request) => {
+      const builder = new TransactionBuilder(new Account(request.merchant, '500'), {
+        networkPassphrase: config.networkPassphrase,
+        fee: config.baseFeeStroops,
+        timebounds: { minTime: '0', maxTime: String(request.validSeconds) },
+      })
+      for (const payout of request.payouts) {
+        builder.addOperation(
+          Operation.payment({
+            source: request.merchant,
+            destination: payout.destination,
+            asset: new Asset(request.asset.code, request.asset.issuer ?? ''),
+            amount: payout.amount,
+          }),
+        )
+      }
+      const transaction = builder.build()
+      return {
+        bodyHash: Buffer.from(transaction.hash()).toString('hex'),
+        unsignedXdr: transaction.toXDR(),
+      }
+    },
   }
 
   return {
@@ -185,6 +222,12 @@ export function createFakeNetwork(startSeconds = 1_700_000_000): FakeNetwork {
     },
     setReadiness: (value) => {
       readiness = value
+    },
+    setQuote: (value) => {
+      quoting = value
+    },
+    setCanReceive: (value) => {
+      receiving = value
     },
     dropSubmissions: (value) => {
       dropped = value
