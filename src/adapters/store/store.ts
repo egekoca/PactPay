@@ -1,0 +1,358 @@
+import type {
+  ApprovalRecord,
+  AttemptRecord,
+  InviteRecord,
+  OrderRecord,
+  OrderSnapshot,
+  ParticipantRecord,
+  PlanRecord,
+  PublishJob,
+  SettlementRecord,
+  Store,
+} from '../../application/ports.ts'
+import { parseUnits } from '../../domain/amount.ts'
+import { isNativeAsset } from '../../domain/asset.ts'
+import { type AttemptStage, attemptMoveAllowed } from '../../domain/lifecycle.ts'
+import {
+  toApproval,
+  toAttempt,
+  toInvite,
+  toOrder,
+  toParticipant,
+  toPlan,
+  toPublishJob,
+  toSettlement,
+} from './rows.ts'
+import { isUniqueViolation, type Sql } from './sql.ts'
+
+async function insertOrder(tx: Sql, order: OrderRecord): Promise<void> {
+  const asset = order.terms.targetAsset
+  await tx.query(
+    `INSERT INTO orders (id,merchant_id,booking_ref,destination,target_code,target_issuer,
+       total_units,terms,status,version,primary_hold_seconds,backup_hold_seconds,
+       released_variant,inventory_held)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NULL,$13)`,
+    [
+      order.id,
+      order.merchantId,
+      order.bookingRef,
+      order.terms.destination,
+      asset.code,
+      isNativeAsset(asset) ? 'native' : (asset.issuer ?? ''),
+      parseUnits(order.terms.targetTotalAmount).toString(),
+      JSON.stringify(order.terms),
+      order.status,
+      order.version,
+      order.primaryHoldSeconds,
+      order.backupHoldSeconds,
+      order.inventoryHeld,
+    ],
+  )
+}
+
+async function readParts(sql: Sql, orderId: string) {
+  const [participants, attempts, settlement] = await Promise.all([
+    sql.query('SELECT * FROM participants WHERE order_id=$1 ORDER BY participant_id', [orderId]),
+    sql.query('SELECT * FROM attempts WHERE order_id=$1 ORDER BY revision DESC LIMIT 1', [orderId]),
+    sql.query('SELECT * FROM settlements WHERE order_id=$1', [orderId]),
+  ])
+  return { participants, attempts, settlement }
+}
+
+async function loadSnapshot(sql: Sql, orderId: string): Promise<OrderSnapshot | undefined> {
+  const orders = await sql.query('SELECT * FROM orders WHERE id=$1', [orderId])
+  const orderRow = orders.rows[0]
+  if (!orderRow) return undefined
+  const { participants, attempts, settlement } = await readParts(sql, orderId)
+  const attemptRow = attempts.rows[0]
+  const attempt = attemptRow ? toAttempt(attemptRow) : undefined
+  const [plans, approvals] = attempt
+    ? await Promise.all([
+        sql.query('SELECT * FROM plans WHERE attempt_id=$1 ORDER BY variant', [attempt.id]),
+        sql.query('SELECT * FROM approvals WHERE attempt_id=$1', [attempt.id]),
+      ])
+    : [{ rows: [] }, { rows: [] }]
+  const settlementRow = settlement.rows[0]
+  return {
+    order: toOrder(orderRow),
+    participants: participants.rows.map(toParticipant),
+    attempt,
+    plans: plans.rows.map(toPlan),
+    approvals: approvals.rows.map(toApproval),
+    settlement: settlementRow ? toSettlement(settlementRow) : undefined,
+  }
+}
+
+const bump = (tx: Sql, orderId: string) =>
+  tx.query('UPDATE orders SET version=version+1 WHERE id=$1', [orderId])
+
+export function createStore(sql: Sql): Store {
+  return {
+    readSnapshot: (orderId) => loadSnapshot(sql, orderId),
+    createOrder: (order, participants, invites) =>
+      sql.transaction(async (tx) => {
+        await insertOrder(tx, order)
+        await insertMembers(tx, participants, invites)
+      }),
+    findOrderByBooking: async (merchantId, bookingRef) => {
+      const found = await sql.query(
+        'SELECT * FROM orders WHERE merchant_id=$1 AND booking_ref=$2',
+        [merchantId, bookingRef],
+      )
+      const row = found.rows[0]
+      return row ? toOrder(row) : undefined
+    },
+    findInvite: async (codeDigest) => {
+      const found = await sql.query('SELECT * FROM invites WHERE code_digest=$1', [codeDigest])
+      const row = found.rows[0]
+      return row ? toInvite(row) : undefined
+    },
+    redeemInvite: async (codeDigest, atSeconds) => {
+      // A conditional update is the single-use gate; two parallel redemptions cannot both win.
+      const claimed = await sql.query(
+        `UPDATE invites SET redeemed_at_seconds=$2
+         WHERE code_digest=$1 AND redeemed_at_seconds IS NULL RETURNING *`,
+        [codeDigest, atSeconds],
+      )
+      const row = claimed.rows[0]
+      return row ? toInvite(row) : undefined
+    },
+    setParticipantAddress: (orderId, participantId, address) =>
+      sql.transaction(async (tx) => {
+        await tx.query(
+          'UPDATE participants SET address=$3 WHERE order_id=$1 AND participant_id=$2',
+          [orderId, participantId, address],
+        )
+        await bump(tx, orderId)
+      }),
+    openAttempt: (attempt, plans) =>
+      sql.transaction(async (tx) => {
+        await insertAttempt(tx, attempt, plans)
+        await bump(tx, attempt.orderId)
+      }),
+    saveApproval: (approval) => storeApproval(sql, approval),
+    releaseForPublish: (attemptId, expectedVersion, job) =>
+      sql.transaction((tx) => queuePublish(tx, attemptId, expectedVersion, job)),
+    claimPublishJob: () => claimJob(sql),
+    markSubmitting: async (attemptId, expectedHash) => {
+      await sql.query(
+        "UPDATE attempts SET expected_hash=$2, stage='SUBMITTED' WHERE id=$1 AND stage='SIGNING'",
+        [attemptId, expectedHash],
+      )
+    },
+    markStage: (attemptId, stage) => moveStage(sql, attemptId, stage),
+    settle: (settlement) => recordSettlement(sql, settlement),
+    recordIdempotency: (actorId, operation, key, digest, resultRef) =>
+      rememberRequest(sql, actorId, operation, key, digest, resultRef),
+  }
+}
+
+async function insertMembers(
+  tx: Sql,
+  participants: readonly ParticipantRecord[],
+  invites: readonly InviteRecord[],
+): Promise<void> {
+  for (const participant of participants) {
+    await tx.query('INSERT INTO participants VALUES ($1,$2,$3,$4)', [
+      participant.orderId,
+      participant.participantId,
+      participant.displayName,
+      participant.address ?? null,
+    ])
+  }
+  for (const invite of invites) {
+    await tx.query('INSERT INTO invites VALUES ($1,$2,$3,NULL)', [
+      invite.codeDigest,
+      invite.orderId,
+      invite.participantId,
+    ])
+  }
+}
+
+async function insertAttempt(
+  tx: Sql,
+  attempt: AttemptRecord,
+  plans: readonly PlanRecord[],
+): Promise<void> {
+  await tx.query(
+    `INSERT INTO attempts (id,order_id,revision,network,channel,tx_seq,start_a,end_a,start_b,end_b,
+       expected_hash,stage)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULL,$11)`,
+    [
+      attempt.id,
+      attempt.orderId,
+      attempt.revision,
+      attempt.network,
+      attempt.channel,
+      attempt.sequence,
+      attempt.windows.primaryStartSeconds,
+      attempt.windows.primaryEndSeconds,
+      attempt.windows.backupStartSeconds,
+      attempt.windows.backupEndSeconds,
+      attempt.stage,
+    ],
+  )
+  for (const plan of plans) {
+    await tx.query('INSERT INTO plans VALUES ($1,$2,$3,$4,$5,$6)', [
+      plan.attemptId,
+      plan.variant,
+      plan.bodyHash,
+      plan.unsignedXdr,
+      JSON.stringify(plan.legs),
+      plan.quoteUntilSeconds ?? null,
+    ])
+  }
+}
+
+async function storeApproval(sql: Sql, approval: ApprovalRecord): Promise<'stored' | 'duplicate'> {
+  try {
+    const written = await sql.query(
+      `INSERT INTO approvals VALUES ($1,$2,$3,$4,$5,$6,now())
+       ON CONFLICT (attempt_id,variant,participant_id) DO NOTHING RETURNING participant_id`,
+      [
+        approval.attemptId,
+        approval.variant,
+        approval.bodyHash,
+        approval.participantId,
+        approval.signerAddress,
+        Buffer.from(approval.signatureBase64, 'utf8'),
+      ],
+    )
+    return written.rows.length === 1 ? 'stored' : 'duplicate'
+  } catch (error) {
+    if (isUniqueViolation(error)) return 'duplicate'
+    throw error
+  }
+}
+
+async function queuePublish(
+  tx: Sql,
+  attemptId: string,
+  expectedVersion: number,
+  job: PublishJob,
+): Promise<'queued' | 'conflict'> {
+  const locked = await tx.query('SELECT version FROM orders WHERE id=$1 FOR UPDATE', [job.orderId])
+  const current = locked.rows[0]
+  if (!current || Number(current.version) !== expectedVersion) return 'conflict'
+  const moved = await tx.query(
+    "UPDATE attempts SET stage='SIGNING' WHERE id=$1 AND stage='COLLECTING' RETURNING id",
+    [attemptId],
+  )
+  if (moved.rows.length !== 1) return 'conflict'
+  const queued = await tx.query(
+    `INSERT INTO publish_jobs VALUES ($1,$2,$3,$4,NULL,now())
+     ON CONFLICT (dedupe_key) DO NOTHING RETURNING dedupe_key`,
+    [job.dedupeKey, job.attemptId, job.orderId, job.variant],
+  )
+  if (queued.rows.length !== 1) return 'conflict'
+  await tx.query('UPDATE orders SET released_variant=$2, version=version+1 WHERE id=$1', [
+    job.orderId,
+    job.variant,
+  ])
+  await tx.query(
+    `INSERT INTO outbox (order_id,kind,dedupe_key,body)
+     VALUES ($1,'order.released',$2,$3) ON CONFLICT (dedupe_key) DO NOTHING`,
+    [
+      job.orderId,
+      `released:${job.attemptId}:${job.variant}`,
+      JSON.stringify({ variant: job.variant }),
+    ],
+  )
+  return 'queued'
+}
+
+async function claimJob(sql: Sql): Promise<PublishJob | undefined> {
+  const claimed = await sql.query(
+    `UPDATE publish_jobs SET claimed_at=now()
+     WHERE dedupe_key = (
+       SELECT dedupe_key FROM publish_jobs WHERE claimed_at IS NULL
+       ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+     RETURNING *`,
+  )
+  const row = claimed.rows[0]
+  return row ? toPublishJob(row) : undefined
+}
+
+function readStage(value: unknown): AttemptStage | undefined {
+  const stages: readonly AttemptStage[] = [
+    'COLLECTING',
+    'SIGNING',
+    'SUBMITTED',
+    'UNKNOWN',
+    'SETTLED',
+    'FAILED',
+    'EXPIRED',
+    'VOID',
+  ]
+  return stages.find((stage) => stage === value)
+}
+
+async function moveStage(sql: Sql, attemptId: string, stage: AttemptStage): Promise<void> {
+  const found = await sql.query('SELECT stage FROM attempts WHERE id=$1', [attemptId])
+  const from = readStage(found.rows[0]?.stage)
+  if (!from) return
+  // The allowed move table lives in the domain so a worker cannot invent a transition.
+  if (!attemptMoveAllowed(from, stage)) return
+  await sql.query('UPDATE attempts SET stage=$2 WHERE id=$1 AND stage=$3', [attemptId, stage, from])
+}
+
+async function recordSettlement(
+  sql: Sql,
+  settlement: SettlementRecord,
+): Promise<'settled' | 'duplicate'> {
+  try {
+    return await sql.transaction(async (tx) => {
+      await tx.query("UPDATE attempts SET stage='SETTLED' WHERE id=$1", [settlement.attemptId])
+      await tx.query('INSERT INTO settlements VALUES ($1,$2,$3,$4,$5,$6,now())', [
+        settlement.orderId,
+        settlement.attemptId,
+        settlement.variant,
+        settlement.transactionHash,
+        settlement.ledgerSequence,
+        parseUnits(settlement.creditedAmount).toString(),
+      ])
+      await tx.query("UPDATE orders SET status='PAID', version=version+1 WHERE id=$1", [
+        settlement.orderId,
+      ])
+      await tx.query(
+        `INSERT INTO outbox (order_id,kind,dedupe_key,body)
+         VALUES ($1,'order.settled',$2,$3) ON CONFLICT (dedupe_key) DO NOTHING`,
+        [
+          settlement.orderId,
+          `settled:${settlement.orderId}`,
+          JSON.stringify({ transactionHash: settlement.transactionHash }),
+        ],
+      )
+      await tx.query('DELETE FROM publish_jobs WHERE attempt_id=$1', [settlement.attemptId])
+      return 'settled' as const
+    })
+  } catch (error) {
+    if (isUniqueViolation(error)) return 'duplicate'
+    throw error
+  }
+}
+
+async function rememberRequest(
+  sql: Sql,
+  actorId: string,
+  operation: string,
+  key: string,
+  digest: string,
+  resultRef: string,
+): Promise<Readonly<{ kind: 'fresh' | 'replay'; resultRef: string }> | 'conflict'> {
+  const written = await sql.query(
+    `INSERT INTO requests VALUES ($1,$2,$3,$4,$5)
+     ON CONFLICT (actor_id,operation,idempotency_key) DO NOTHING RETURNING result_ref`,
+    [actorId, operation, key, digest, resultRef],
+  )
+  if (written.rows.length === 1) return { kind: 'fresh', resultRef }
+  const existing = await sql.query(
+    'SELECT request_digest,result_ref FROM requests WHERE actor_id=$1 AND operation=$2 AND idempotency_key=$3',
+    [actorId, operation, key],
+  )
+  const row = existing.rows[0]
+  if (!row) return 'conflict'
+  // Same key with a different body is a conflict, never a silent replay of the old answer.
+  if (String(row.request_digest) !== digest) return 'conflict'
+  return { kind: 'replay', resultRef: String(row.result_ref ?? '') }
+}

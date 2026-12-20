@@ -1,0 +1,17 @@
+{
+  "url": "https://horizon-testnet.stellar.org/paths/strict-receive?source_assets=EURC%3AGB3Q6QDZYTHWT7E5PVS3W7FUT5GVAFC5KSZFFLPU25GO7VTC3NM2ZTVO&destination_asset_type=credit_alphanum4&destination_asset_code=USDC&destination_asset_issuer=GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5&destination_amount=100",
+  "fetchedAt": "2026-12-19T23:44:13.494Z",
+  "quotes": [
+    {
+      "source_asset_type": "credit_alphanum4",
+      "source_asset_code": "EURC",
+      "source_asset_issuer": "GB3Q6QDZYTHWT7E5PVS3W7FUT5GVAFC5KSZFFLPU25GO7VTC3NM2ZTVO",
+      "source_amount": "0.0000058",
+      "destination_asset_type": "credit_alphanum4",
+      "destination_asset_code": "USDC",
+      "destination_asset_issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "destination_amount": "100.0000000",
+      "path": []
+    }
+  ]
+}

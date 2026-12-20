@@ -1,0 +1,153 @@
+:root {
+  --pp-ink: #101012;
+  --pp-red: #e62030;
+  --pp-red-hover: #be1324;
+  --pp-gray: #92959e;
+  --pp-muted: #55555d;
+  --pp-canvas: #f5f5f6;
+  --pp-surface: #ffffff;
+  --pp-line: #e1e1e4;
+  --pp-input: #777780;
+  --pp-selected: #e7e7ea;
+  --pp-ok: #ffffff;
+  --pp-ok-bg: #101012;
+  --pp-wait: #55555d;
+  --pp-wait-bg: #f1f1f3;
+  --pp-error: #a11222;
+  --pp-error-bg: #fdebed;
+  --pp-font: Inter, system-ui, sans-serif;
+  --pp-heading: Manrope, Inter, system-ui, sans-serif;
+  --pp-s1: 4px;
+  --pp-s2: 8px;
+  --pp-s3: 12px;
+  --pp-s4: 16px;
+  --pp-s6: 24px;
+  --pp-s8: 32px;
+  --pp-s12: 48px;
+  --pp-control: 12px;
+  --pp-card: 20px;
+}
+.pp {
+  color: var(--pp-ink);
+  font: 400 1rem / 1.5 var(--pp-font);
+  background: var(--pp-canvas);
+}
+.pp * {
+  box-sizing: border-box;
+}
+.pp :is(h1, h2, h3) {
+  font-family: var(--pp-heading);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.pp h1 {
+  font-size: clamp(1.75rem, 3.25vw, 2.5rem);
+}
+.pp h2 {
+  font-size: 1.5rem;
+}
+.pp .total {
+  font: 700 clamp(2rem, 4vw, 2.75rem) / 1.2 var(--pp-heading);
+}
+.pp :is(.money, .total, time) {
+  font-variant-numeric: tabular-nums;
+}
+.pp .sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr);
+  gap: var(--pp-s6);
+  max-width: 1200px;
+  margin-inline: auto;
+  padding: var(--pp-s6);
+}
+.pp .card {
+  background: var(--pp-surface);
+  border-radius: var(--pp-card);
+  padding: var(--pp-s6);
+  border: 1px solid var(--pp-line);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pp .note {
+  font-size: 0.875rem;
+  color: var(--pp-muted);
+}
+.pp :is(input, button, select) {
+  min-height: 48px;
+  padding: 12px 16px;
+  font: inherit;
+  border-radius: var(--pp-control);
+  border: 1px solid var(--pp-input);
+  background: white;
+  color: inherit;
+}
+.pp button {
+  cursor: pointer;
+  font-weight: 700;
+}
+.pp button.primary {
+  color: white;
+  background: var(--pp-red);
+  border-color: var(--pp-red);
+}
+.pp button.primary:not(:disabled):hover {
+  background: var(--pp-red-hover);
+}
+.pp button:disabled {
+  background: var(--pp-canvas);
+  color: var(--pp-muted);
+  border-color: var(--pp-line);
+  cursor: not-allowed;
+}
+.pp :focus-visible {
+  outline: 3px solid var(--pp-red-hover);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px white;
+}
+.pp .status {
+  padding: 6px 12px;
+  border-radius: 99px;
+  font-weight: 700;
+  font-size: 0.875rem;
+}
+.pp .status[data-kind="paid"] {
+  background: var(--pp-ok-bg);
+  color: var(--pp-ok);
+}
+.pp .status[data-kind="waiting"] {
+  background: var(--pp-wait-bg);
+  color: var(--pp-wait);
+}
+.pp .status[data-kind="failed"] {
+  background: var(--pp-error-bg);
+  color: var(--pp-error);
+}
+.pp .status[data-kind="signed"] {
+  background: var(--pp-selected);
+  color: var(--pp-ink);
+}
+.pp .address {
+  overflow-wrap: anywhere;
+  font:
+    400 0.875rem / 1.55 ui-monospace,
+    monospace;
+}
+@media (max-width: 800px) {
+  .pp .sheet {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 16px;
+  }
+  .pp .card {
+    padding: 16px;
+  }
+  .pp .primary {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pp * {
+    animation: none;
+    transition: none;
+  }
+}

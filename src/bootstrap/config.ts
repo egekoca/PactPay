@@ -1,0 +1,49 @@
+import { Keypair } from '@stellar/stellar-sdk'
+import { horizonUrlFor, passphraseFor, type StellarConfig } from '../adapters/stellar/config.ts'
+import type { StellarNetwork } from '../domain/asset.ts'
+
+export type AppConfig = Readonly<{
+  stellar: StellarConfig
+  databaseUrl: string | undefined
+  merchantKey: string
+  merchantId: string
+  port: number
+  signingEnabled: boolean
+}>
+
+const demoMerchantId = '00000000-0000-4000-a000-000000000001'
+
+function readNetwork(value: string | undefined): StellarNetwork {
+  if (value === 'PUBLIC') return 'PUBLIC'
+  if (value === 'LOCAL') return 'LOCAL'
+  return 'TESTNET'
+}
+
+function channelFrom(secret: string | undefined): Readonly<{ address: string; secret: string }> {
+  if (!secret) return { address: '', secret: '' }
+  const keypair = Keypair.fromSecret(secret)
+  return { address: keypair.publicKey(), secret }
+}
+
+export function readConfig(env: Readonly<Record<string, string | undefined>>): AppConfig {
+  const network = readNetwork(env.PACTPAY_NETWORK)
+  const channel = channelFrom(env.PACTPAY_CHANNEL_SECRET)
+  const horizonUrl = env.PACTPAY_HORIZON_URL ?? horizonUrlFor(network) ?? 'http://localhost:8000'
+  return {
+    stellar: {
+      network,
+      networkPassphrase: passphraseFor(network, env.PACTPAY_NETWORK_PASSPHRASE ?? 'Local Lab'),
+      horizonUrl,
+      explorerBase: '',
+      baseFeeStroops: env.PACTPAY_BASE_FEE ?? '10000',
+      channelAddress: channel.address,
+      channelSecret: channel.secret,
+    },
+    databaseUrl: env.PACTPAY_DATABASE_URL,
+    // A development key keeps the demo runnable; a deployment must set its own.
+    merchantKey: env.PACTPAY_MERCHANT_KEY ?? 'pactpay-dev-merchant',
+    merchantId: env.PACTPAY_MERCHANT_ID ?? demoMerchantId,
+    port: Number(env.PORT ?? 8787),
+    signingEnabled: channel.secret !== '',
+  }
+}

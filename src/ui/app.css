@@ -1,0 +1,110 @@
+.pp .bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pp-s4);
+  padding: var(--pp-s4) var(--pp-s6);
+  background: var(--pp-ink);
+  color: var(--pp-surface);
+}
+.pp .bar .note {
+  color: var(--pp-surface);
+  flex: 1 1 240px;
+}
+.pp .bar-actions {
+  display: flex;
+  gap: var(--pp-s2);
+}
+.pp .lang {
+  display: flex;
+  gap: var(--pp-s1);
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.pp .lang button[aria-pressed="true"] {
+  background: var(--pp-red);
+  color: var(--pp-surface);
+  border-color: var(--pp-red);
+}
+.pp main {
+  min-height: 60vh;
+}
+.pp .card + .card {
+  margin-top: var(--pp-s4);
+}
+.pp .card h2 {
+  margin-top: 0;
+}
+.pp .totals {
+  margin-top: var(--pp-s4);
+}
+.pp .totals .money {
+  font: 700 1.5rem / 1.2 var(--pp-heading);
+  margin: 0 0 var(--pp-s3);
+}
+.pp .facts {
+  margin: var(--pp-s4) 0 0;
+  display: grid;
+  gap: var(--pp-s2);
+}
+.pp .fact {
+  display: grid;
+  grid-template-columns: minmax(120px, 30%) minmax(0, 1fr);
+  gap: var(--pp-s2);
+}
+.pp .fact dt {
+  color: var(--pp-muted);
+  font-size: 0.875rem;
+}
+.pp .fact dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pp .roster {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--pp-s3);
+}
+.pp .roster li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pp-s2);
+  padding-bottom: var(--pp-s3);
+  border-bottom: 1px solid var(--pp-line);
+}
+.pp .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pp-s2);
+  margin-top: var(--pp-s4);
+}
+.pp label {
+  display: block;
+  margin-top: var(--pp-s3);
+  font-size: 0.875rem;
+  color: var(--pp-muted);
+}
+.pp input {
+  width: 100%;
+  margin-top: var(--pp-s1);
+}
+.pp .card > button {
+  margin-top: var(--pp-s4);
+}
+.pp .plan .total {
+  margin: var(--pp-s2) 0;
+}
+@media (max-width: 800px) {
+  .pp .bar {
+    padding: var(--pp-s3) var(--pp-s4);
+  }
+  .pp .fact {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--pp-s1);
+  }
+}

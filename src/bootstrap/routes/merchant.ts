@@ -1,0 +1,141 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import { toOrderTerms } from '../../adapters/view/fromInput.ts'
+import { openAttempt } from '../../application/attempt.ts'
+import { createOrder } from '../../application/createOrder.ts'
+import { reconcile } from '../../application/publish.ts'
+import { releaseOrder } from '../../application/release.ts'
+import { createOrderSchema, releaseOrderSchema } from '../../contracts/order.ts'
+import type { Container } from '../container.ts'
+import {
+  digestOf,
+  idempotencyKey,
+  problem,
+  sessionOf,
+  setSessionCookie,
+  statusFor,
+} from '../http.ts'
+import type { SessionStore } from '../sessions.ts'
+
+type Context = Readonly<{ container: Container; sessions: SessionStore }>
+
+function merchantIdOf(request: FastifyRequest, sessions: SessionStore): string | undefined {
+  const session = sessionOf(request, sessions)
+  return session?.role === 'merchant' ? session.merchantId : undefined
+}
+
+async function guardReplay(
+  context: Context,
+  actorId: string,
+  operation: string,
+  key: string | undefined,
+  body: unknown,
+): Promise<'proceed' | 'conflict' | 'replay'> {
+  if (!key) return 'proceed'
+  const seen = await context.container.services.store.recordIdempotency(
+    actorId,
+    operation,
+    key,
+    digestOf(body),
+    '',
+  )
+  if (seen === 'conflict') return 'conflict'
+  return seen.kind === 'fresh' ? 'proceed' : 'replay'
+}
+
+async function openSession(context: Context, request: FastifyRequest, reply: FastifyReply) {
+  const body = request.body as { key?: unknown } | undefined
+  const { config } = context.container
+  if (body?.key !== config.merchantKey) {
+    return problem(reply, 401, 'bad_key', 'merchant key is not accepted')
+  }
+  const token = context.sessions.open({ role: 'merchant', merchantId: config.merchantId })
+  setSessionCookie(reply, token, config.stellar.network === 'PUBLIC')
+  return reply.send({ role: 'merchant' })
+}
+
+async function postOrder(context: Context, request: FastifyRequest, reply: FastifyReply) {
+  const merchantId = merchantIdOf(request, context.sessions)
+  if (!merchantId) return problem(reply, 403, 'forbidden', 'merchant only')
+  const parsed = createOrderSchema.safeParse(request.body)
+  if (!parsed.success) return problem(reply, 422, 'invalid_body', parsed.error.message)
+  const replay = await guardReplay(
+    context,
+    merchantId,
+    'create_order',
+    idempotencyKey(request),
+    request.body,
+  )
+  if (replay === 'conflict') {
+    return problem(reply, 409, 'idempotency_conflict', 'same key with a different body')
+  }
+  const result = await createOrder(context.container.services, {
+    merchantId,
+    bookingRef: parsed.data.bookingRef,
+    terms: toOrderTerms(parsed.data),
+    participants: parsed.data.participants,
+    primaryHoldSeconds: parsed.data.primaryHoldSeconds,
+    backupHoldSeconds: parsed.data.backupHoldSeconds,
+  })
+  if (!result.ok) return problem(reply, statusFor(result.error), result.error, result.detail)
+  return reply.status(201).send(result.value)
+}
+
+async function postAttempt(context: Context, request: FastifyRequest, reply: FastifyReply) {
+  const merchantId = merchantIdOf(request, context.sessions)
+  if (!merchantId) return problem(reply, 403, 'forbidden', 'merchant only')
+  if (!context.container.config.signingEnabled) {
+    return problem(reply, 503, 'no_channel', 'no fee channel is configured on this server')
+  }
+  const { id } = request.params as { id: string }
+  const result = await openAttempt(context.container.services, { orderId: id, merchantId })
+  if (!result.ok) return problem(reply, statusFor(result.error), result.error, result.detail)
+  return reply.status(201).send(result.value)
+}
+
+async function postRelease(context: Context, request: FastifyRequest, reply: FastifyReply) {
+  const merchantId = merchantIdOf(request, context.sessions)
+  if (!merchantId) return problem(reply, 403, 'forbidden', 'merchant only')
+  const { id } = request.params as { id: string }
+  const parsed = releaseOrderSchema.safeParse(request.body)
+  if (!parsed.success) return problem(reply, 422, 'invalid_body', parsed.error.message)
+  const replay = await guardReplay(
+    context,
+    merchantId,
+    `release:${id}`,
+    idempotencyKey(request),
+    request.body,
+  )
+  if (replay === 'conflict') {
+    return problem(reply, 409, 'idempotency_conflict', 'same key with a different body')
+  }
+  const result = await releaseOrder(context.container.services, {
+    orderId: id,
+    merchantId,
+    variant: parsed.data.variant,
+  })
+  if (!result.ok) return problem(reply, statusFor(result.error), result.error, result.detail)
+  // 202 reports that a publication was queued. It is not a receipt.
+  return reply.status(202).send(result.value)
+}
+
+async function postReconcile(context: Context, request: FastifyRequest, reply: FastifyReply) {
+  if (!merchantIdOf(request, context.sessions)) {
+    return problem(reply, 403, 'forbidden', 'merchant only')
+  }
+  const { id } = request.params as { id: string }
+  const report = await reconcile(context.container.services, id)
+  return reply.send(report ?? { stage: 'none', detail: 'nothing to reconcile' })
+}
+
+export function registerMerchantRoutes(
+  app: FastifyInstance,
+  container: Container,
+  sessions: SessionStore,
+): void {
+  const context: Context = { container, sessions }
+  app.post('/v1/merchant/session', (request, reply) => openSession(context, request, reply))
+  app.post('/v1/orders', (request, reply) => postOrder(context, request, reply))
+  app.post('/v1/orders/:id/attempts', (request, reply) => postAttempt(context, request, reply))
+  app.post('/v1/orders/:id/release', (request, reply) => postRelease(context, request, reply))
+  app.post('/v1/orders/:id/reconcile', (request, reply) => postReconcile(context, request, reply))
+}

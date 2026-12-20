@@ -1,0 +1,1 @@
+Read AGENTS.md in the repository root. Respect the layer import matrix in scripts/layers.mjs. Keep money exact and consent per immutable plan. No emoji, redundant commentary, test suppression or invented evidence. Write a regression test and run npm run check. Keep the public README honest about which flows work.

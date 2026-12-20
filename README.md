@@ -1,0 +1,124 @@
+# PactPay
+
+PactPay settles a fixed-price group booking on Stellar from several wallets at once. For a 300-unit
+booking, three guests each authorize 100. If that plan expires unused, two guests can separately
+authorize 150 each. Both plans are built on one fee channel and one sequence number, so **at most
+one of them can ever collect**. Nobody fronts the whole bill, and the merchant tracks a single order.
+
+**Status:** the web app, HTTP API, publish worker, PostgreSQL schema and Stellar adapters are
+implemented and run end to end. Settlement is verified on the public Stellar **Testnet** with the
+transaction hashes listed below. There is no mainnet deployment, no merchant pilot and no observed
+three-person usability study. Limits are listed in [the evidence map](docs/EVIDENCE.md).
+
+## How to run
+
+Node.js 24. No database daemon, wallet, seed or environment variable is needed for the offline path.
+
+```sh
+npm ci --ignore-scripts --no-audit --no-fund
+npm run check     # policy, lint, strict types, 85 tests, 13 SQL constraint cases, build
+npm run demo      # offline replay of the archived isolated Stellar Core experiment
+```
+
+To run the application itself, start the API and the web client in two terminals:
+
+```sh
+npm run dev:api   # http://127.0.0.1:8787
+npm run dev       # http://127.0.0.1:5173, proxies /v1 to the API
+```
+
+The API starts with an in-memory PostgreSQL (PGlite) and no fee channel, so order creation and the
+payment room work immediately while publication is refused with `no_channel`. To build and publish
+real transactions, supply a funded Testnet channel:
+
+```sh
+PACTPAY_CHANNEL_SECRET=S... PACTPAY_NETWORK=TESTNET npm run dev:api
+```
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `PACTPAY_NETWORK` | `TESTNET` | `TESTNET`, `PUBLIC` or `LOCAL` |
+| `PACTPAY_CHANNEL_SECRET` | unset | Fee channel seed. Without it the server refuses to publish. |
+| `PACTPAY_DATABASE_URL` | unset | PostgreSQL connection string. Unset uses in-memory PGlite. |
+| `PACTPAY_MERCHANT_KEY` | `pactpay-dev-merchant` | Development merchant sign-in key. |
+| `PACTPAY_HORIZON_URL` | network default | Horizon endpoint |
+| `PORT` | `8787` | API port |
+
+| Command | Result |
+| --- | --- |
+| `npm run check` | Policy, Biome, strict TypeScript, Node tests, SQL constraints, worksheet, Vite build |
+| `npm run dev:api` / `npm run dev` | API and web client |
+| `npm run demo` | Offline Stellar evidence replay |
+| `npm run testnet` | Provisions fresh Testnet accounts and records the three protocol scenarios |
+| `npm run policy` | Layer boundaries, unsafe patterns and text rules |
+| `npm run format` | Apply formatting and safe fixes |
+| `npm run review` | Internal evidence worksheet. Empty entries have no score. |
+
+`npm run testnet` and `scripts/live-demo.mjs` create brand new accounts through friendbot and send
+real Testnet transactions. They need public network access and take a few minutes.
+
+## Verified on Stellar Testnet
+
+Produced by `node scripts/live-demo.mjs`, which drives the shipped HTTP API and publish worker.
+Full records are in [docs/live-demo-evidence.json](docs/live-demo-evidence.json) and
+[docs/testnet-evidence.json](docs/testnet-evidence.json).
+
+| Claim | Evidence |
+| --- | --- |
+| Three wallets fund one booking in one transaction | [`03b2900d...80fe`](https://stellar.expert/explorer/testnet/tx/03b2900dd416f76cec343a18d417a9eb8023a0429b421827dbb17ae836c480fe) ledger 6351994, merchant 0 to 300.0000000 PPUSD |
+| A second collection on the same order is refused | `POST /v1/orders/{id}/release` returned 409 `stop:paid` after settlement |
+| The backup plan cannot reuse the consumed sequence | Scenario 1, plan B refused with `tx_bad_seq` after plan A settled |
+| The backup settles alone when the main plan expires | [`af9c7e35...bcda`](https://stellar.expert/explorer/testnet/tx/af9c7e35a1e9c7c3d34177ff2e626ff4314d965eed1e2b7a2a3d4574452cbcda) ledger 6351813, merchant 300 to 600, third payer unchanged at 900 |
+| The expired main plan is rejected by the network | Scenario 2, plan A refused with `tx_too_late` |
+| Redirecting the recipient invalidates every signature | Scenario 3, server returns `body_mismatch`, network returns `tx_failed` with `op_bad_auth`, no balance moves |
+
+`PPUSD` is a project test asset issued by the script, not Circle USDC. The payer keypairs in these
+runs are generated locally and stand in for three independent browser wallets. The browser wallet
+path uses [Varial](https://docs.varialwallet.com) and has not been recorded across three real
+browser profiles yet.
+
+## What the code does
+
+- [Decision policy](src/domain/decision.ts) picks a plan from server-verified facts only. An
+  unknown submission blocks every new attempt. It never authorizes or signs.
+- [Order terms](src/domain/terms.ts) require both plans to deliver the identical merchant total in
+  the same asset, to seven decimal places, as integer units.
+- [Receipt verification](src/domain/receipt.ts) closes an order only on a successful ledger result
+  with the exact credit to the merchant address in the agreed asset. A network fee is never a credit.
+- [Plan building](src/adapters/stellar/plans.ts) freezes both variants onto one channel sequence
+  with disjoint time bounds, the backup opening one ledger second after the main window closes.
+- [Signature checks](src/adapters/stellar/signatures.ts) accept a signature only for the exact body
+  hash the server froze, so an approval for plan A can never release plan B.
+- [The publish worker](src/application/publish.ts) persists the expected hash before broadcast and
+  reconciles by that hash after a disconnection.
+- [The schema](db/schema.sql) enforces one live attempt per order, one busy channel, one settlement
+  per order and one publication per attempt, including while an outcome is `UNKNOWN`.
+
+## Layout
+
+```
+src/domain        Pure rules: amounts, assets, terms, windows, lifecycle, receipts, decisions
+src/contracts     Zod boundary schemas and the view and wallet contracts the browser consumes
+src/application   Use cases over ports: orders, invites, attempts, approvals, release, publish
+src/adapters      Stellar, PostgreSQL, wallet and system implementations
+src/bootstrap     Fastify server, routes, container, publish worker, browser entry
+src/ui            Payment room and merchant console
+src/brand         Logo component and asset preview
+db, scripts, tests, design, docs, public
+```
+
+## Open work
+
+A mainnet deployment, a merchant pilot and an observed three-person session are not done. The
+browser wallet flow needs a recorded run across three real profiles. Multi-process PostgreSQL race
+testing, a persistent encrypted envelope store, refunds and the optional cross-asset path payment
+are designed but not shipped. Review dependency and asset licenses before any public release.
+
+## For developers
+
+[Editing rules](AGENTS.md) · [Turkish code standards](docs/KOD-STANDARTLARI.md) ·
+[Evidence map](docs/EVIDENCE.md) · [Payment boundaries](docs/ODEME.md) ·
+[API contract](api.md) · [Brand assets](docs/MARKA.md) · [Product report](docs/PactPay-Rapor.pdf)
+
+[Full Orbit rules](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/rules) ·
+[Submission details](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail)

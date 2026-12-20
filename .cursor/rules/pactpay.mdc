@@ -1,0 +1,6 @@
+---
+description: PactPay code, architecture and evidence rules
+alwaysApply: true
+---
+
+Read the root AGENTS.md and the affected tests before editing. Keep core decisions pure and amounts exact. No emoji or line-by-line comments. Keep only non-obvious reasons. Keep signatures separate per plan and reconcile uncertainty before another attempt. Never treat a mock as network proof. Run npm run check and report actual results and gaps.

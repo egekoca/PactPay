@@ -1,0 +1,48 @@
+{
+  "name": "pactpay",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "dev:api": "node src/bootstrap/server.ts",
+    "start": "node src/bootstrap/server.ts",
+    "build": "vite build --base=./",
+    "preview": "vite preview",
+    "test": "node --test \"tests/**/*.test.mjs\" \"tests/**/*.test.ts\"",
+    "test:db": "node db/check.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome ci --error-on-warnings src tests scripts db/check.mjs design",
+    "format": "biome check --write src tests scripts db/check.mjs design vite.config.ts",
+    "policy": "node scripts/policy.mjs",
+    "review": "node scripts/review.mjs",
+    "demo": "node --test tests/stellar/replay.test.mjs",
+    "testnet": "node scripts/testnet.mjs",
+    "check": "npm run policy && npm run lint && npm run typecheck && npm test && npm run test:db && npm run review && npm run build"
+  },
+  "devDependencies": {
+    "@babel/parser": "7.29.21",
+    "@biomejs/biome": "2.6.11",
+    "@types/emscripten": "^1.41.6",
+    "@types/node": "24.19.5",
+    "@types/pg": "8.15.6",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "typescript": "7.1.2",
+    "vite": "7.3.8"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@stellar/stellar-sdk": "17.5.0",
+    "@stellar/varial-sdk": "7.0.0",
+    "@tanstack/react-query": "5.108.9",
+    "fastify": "5.12.10",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  }
+}

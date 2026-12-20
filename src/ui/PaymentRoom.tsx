@@ -1,0 +1,81 @@
+import type { WalletSigner } from '../contracts/wallet.ts'
+import { PlanCard } from './components/PlanCard.tsx'
+import { ReceiptCard } from './components/Receipt.tsx'
+import { Roster, Totals } from './components/Roster.tsx'
+import { StatusBadge, stageLabel } from './components/Status.tsx'
+import type { Phrases } from './copy.ts'
+import { shortAddress } from './format.ts'
+import { useOrderStream } from './useOrderStream.ts'
+import { type Signing, useSigning } from './useSigning.ts'
+
+export type PaymentRoomProps = {
+  orderId: string
+  participantId: string
+  phrases: Phrases
+  language: string
+  wallet: WalletSigner
+}
+
+function WalletPanel({ signing, phrases }: { signing: Signing; phrases: Phrases }) {
+  return (
+    <section className="card">
+      <h2>{phrases.yourShare}</h2>
+      {signing.connection ? (
+        <p className="address">
+          {phrases.connected} · {shortAddress(signing.connection.address)}
+        </p>
+      ) : (
+        <button type="button" className="primary" onClick={signing.connect}>
+          {phrases.connectWallet}
+        </button>
+      )}
+      {signing.message ? (
+        <p className="status" data-kind="failed" role="alert">
+          {signing.message}
+        </p>
+      ) : null}
+    </section>
+  )
+}
+
+export function PaymentRoom({
+  orderId,
+  participantId,
+  phrases,
+  language,
+  wallet,
+}: PaymentRoomProps) {
+  const order = useOrderStream(orderId)
+  const signing = useSigning(orderId, participantId, wallet, phrases)
+  if (!order) return <p className="note">{phrases.loading}</p>
+  const stage = stageLabel(phrases, order.stage, order.status === 'PAID')
+  return (
+    <div className="sheet">
+      <div>
+        <header className="card">
+          <h1>{order.bookingRef}</h1>
+          <StatusBadge kind={stage.kind} label={stage.label} />
+          {order.stage === 'UNKNOWN' ? <p className="note">{phrases.unknownOutcome}</p> : null}
+          <Totals order={order} phrases={phrases} />
+        </header>
+        <Roster order={order} phrases={phrases} />
+        {order.receipt ? <ReceiptCard receipt={order.receipt} phrases={phrases} /> : null}
+      </div>
+      <div>
+        <WalletPanel signing={signing} phrases={phrases} />
+        {order.plans.map((plan) => (
+          <PlanCard
+            key={plan.variant}
+            order={order}
+            plan={plan}
+            phrases={phrases}
+            language={language}
+            viewerId={order.viewerId}
+            busy={signing.busy}
+            onSign={signing.sign}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}

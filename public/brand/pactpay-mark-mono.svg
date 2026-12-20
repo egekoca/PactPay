@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="PactPay">
+<title>PactPay</title>
+<g transform="translate(64 23) scale(1)"><path fill="#101012" fill-rule="evenodd" transform="translate(0 0)" d="M0 368V192C0 86 86 0 192 0C256 0 312 31 346 81L420 109L307 152L328 181C335 196 338 212 338 229C338 306 276 368 198 368Z M121 194V190C121 116 169 60 231 60C267 60 297 78 312 109C299 130 293 149 293 170C293 192 301 207 301 229C301 281 254 323 199 323H116Z"/>
+<path fill="#101012" fill-rule="evenodd" transform="translate(0 0)" d="M264.5 110C264.5 120.22 256.22 128.5 246 128.5C235.78 128.5 227.5 120.22 227.5 110C227.5 99.78 235.78 91.5 246 91.5C256.22 91.5 264.5 99.78 264.5 110Z"/>
+<path fill="#101012" fill-rule="evenodd" transform="translate(0 0)" d="M0 466V363C0 273 71 194 157 194V291C157 386 85 466 0 466Z"/></g>
+</svg>
