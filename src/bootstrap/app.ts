@@ -25,6 +25,12 @@ export function createApp(container: Container, nowSeconds = systemClock.nowSeco
     }
   })
   const throttle = createThrottle(requestsPerMinute, 60_000, () => nowSeconds() * 1000)
+  app.addHook('onSend', async (_request, reply, payload) => {
+    // Every answer here reflects live order state. Letting a browser or an edge reuse one hides
+    // a signature that has already been collected.
+    reply.header('Cache-Control', 'no-store')
+    return payload
+  })
   app.addHook('onRequest', async (request, reply) => {
     // A session is the billable actor. Without one the connection address is the next best key.
     const key = readCookie(request, sessionCookie) ?? request.ip

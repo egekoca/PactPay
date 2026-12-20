@@ -230,6 +230,15 @@ async function insertAttempt(
 
 async function storeApproval(sql: Sql, approval: ApprovalRecord): Promise<'stored' | 'duplicate'> {
   try {
+    return await sql.transaction((tx) => writeApproval(tx, approval))
+  } catch (error) {
+    if (isUniqueViolation(error)) return 'duplicate'
+    throw error
+  }
+}
+
+async function writeApproval(sql: Sql, approval: ApprovalRecord): Promise<'stored' | 'duplicate'> {
+  {
     const written = await sql.query(
       `INSERT INTO approvals VALUES ($1,$2,$3,$4,$5,$6,now())
        ON CONFLICT (attempt_id,variant,participant_id) DO NOTHING RETURNING participant_id`,
@@ -242,10 +251,15 @@ async function storeApproval(sql: Sql, approval: ApprovalRecord): Promise<'store
         Buffer.from(approval.signatureBase64, 'utf8'),
       ],
     )
-    return written.rows.length === 1 ? 'stored' : 'duplicate'
-  } catch (error) {
-    if (isUniqueViolation(error)) return 'duplicate'
-    throw error
+    if (written.rows.length !== 1) return 'duplicate'
+    // A new signature changes what every member of the room should see, so the order version
+    // moves with it. Readers compare that version, and a version that stood still served a
+    // cached room with a stale signature list.
+    await sql.query(
+      'UPDATE orders SET version=version+1 WHERE id=(SELECT order_id FROM attempts WHERE id=$1)',
+      [approval.attemptId],
+    )
+    return 'stored'
   }
 }
 

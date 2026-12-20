@@ -294,3 +294,53 @@ test('A stale If-Match is refused with 412 and a flood is refused with 429', asy
   }
   assert.ok(throttled > 0, 'the limiter must refuse a sustained flood')
 })
+
+test('A collected signature moves the order version so no reader sees a stale room', async (t) => {
+  const harness = await createHarness()
+  const client = await startClient(harness)
+  t.after(async () => {
+    await client.close()
+    await harness.close()
+  })
+  const session = await client.send('POST', '/v1/merchant/session', { key: 'test-key' })
+  const asMerchant = { cookie: String(session.cookie) }
+  const created = await client.send('POST', '/v1/orders', orderBody(harness, 'V-1'), asMerchant)
+  const orderId = String(created.body.orderId)
+  const invites = created.body.invites as { participantId: string; code: string }[]
+
+  const cookies: Record<string, string> = {}
+  for (const invite of invites) {
+    const redeemed = await client.send('POST', '/v1/invites/redeem', { code: invite.code })
+    cookies[invite.participantId] = String(redeemed.cookie)
+    const keypair = harness.wallets[invite.participantId]
+    assert.ok(keypair)
+    await client.send(
+      'POST',
+      `/v1/orders/${orderId}/participants`,
+      { address: keypair.publicKey() },
+      { cookie: String(redeemed.cookie) },
+    )
+  }
+  await client.send('POST', `/v1/orders/${orderId}/attempts`, {}, asMerchant)
+  const before = await client.send('GET', `/v1/orders/${orderId}`, undefined, asMerchant)
+  const beforeVersion = Number(before.body.version)
+
+  const ege = cookies.ege
+  assert.ok(ege)
+  const plan = await client.send('GET', `/v1/orders/${orderId}/plans/A`, undefined, { cookie: ege })
+  const signedXdr = harness.signAs('ege', String(plan.body.unsignedXdr))
+  await client.send(
+    'POST',
+    `/v1/plans/${String(plan.body.bodyHash)}/approvals`,
+    { participantId: 'ege', variant: 'A', signedXdr },
+    { cookie: ege },
+  )
+
+  const after = await client.send('GET', `/v1/orders/${orderId}`, undefined, asMerchant)
+  assert.ok(
+    Number(after.body.version) > beforeVersion,
+    'a signature must raise the version a reader compares',
+  )
+  const plans = after.body.plans as { variant: string; signedBy: string[] }[]
+  assert.deepEqual(plans.find((entry) => entry.variant === 'A')?.signedBy, ['ege'])
+})
