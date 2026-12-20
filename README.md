@@ -10,6 +10,24 @@ implemented and run end to end. Settlement is verified on the public Stellar **T
 transaction hashes listed below. There is no mainnet deployment, no merchant pilot and no observed
 three-person usability study. Limits are listed in [the evidence map](docs/EVIDENCE.md).
 
+## Live deployment
+
+**https://pactpay-gamma.vercel.app**
+
+The API runs as a serverless function, the database is a managed Postgres and the fee channel is a
+Testnet account funded by friendbot. A run against that deployment on 20 December 2026 collected
+300 PPUSD from three separate wallets in one transaction,
+[`a749a217...6b8d`](https://stellar.expert/explorer/testnet/tx/a749a217173b8872587ce373bd6a31b3a3f70712290c3cea00d68cc3d5d76b8d)
+at ledger 6354974, and refused the second collection on the same order with 409 `stop:paid`.
+
+Two things differ from the local server because the host has no long running process. Publication
+happens inside the release request rather than in a background worker, which keeps the worker for
+crash recovery only. The event stream is cut at the function time limit, so the room also polls.
+Nothing about the payment rules changes: a receipt still requires a verified on-chain credit.
+
+The channel secret on that deployment belongs to a throwaway Testnet account with no value. A
+mainnet deployment needs a different key custody story, which this repository does not provide.
+
 ## How to run
 
 Node.js 24. No database daemon, wallet, seed or environment variable is needed for the offline path.

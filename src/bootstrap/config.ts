@@ -10,6 +10,7 @@ export type AppConfig = Readonly<{
   port: number
   signingEnabled: boolean
   quoteToleranceBps: number
+  sessionSecret: string | undefined
 }>
 
 const demoMerchantId = '00000000-0000-4000-a000-000000000001'
@@ -40,7 +41,9 @@ export function readConfig(env: Readonly<Record<string, string | undefined>>): A
       channelAddress: channel.address,
       channelSecret: channel.secret,
     },
-    databaseUrl: env.PACTPAY_DATABASE_URL,
+    // A managed Postgres add-on supplies POSTGRES_URL. Either name selects the real database;
+    // with neither, the server falls back to an in-memory one that does not survive a restart.
+    databaseUrl: env.PACTPAY_DATABASE_URL ?? env.POSTGRES_URL,
     // A development key keeps the demo runnable; a deployment must set its own.
     merchantKey: env.PACTPAY_MERCHANT_KEY ?? 'pactpay-dev-merchant',
     merchantId: env.PACTPAY_MERCHANT_ID ?? demoMerchantId,
@@ -48,5 +51,8 @@ export function readConfig(env: Readonly<Record<string, string | undefined>>): A
     signingEnabled: channel.secret !== '',
     // Team decision, not a protocol rule. Three percent drift against the live reference.
     quoteToleranceBps: Number(env.PACTPAY_QUOTE_TOLERANCE_BPS ?? 300),
+    // Without a shared secret every instance signs cookies with its own random key, which is fine
+    // for one process and breaks the moment a second instance answers the next request.
+    sessionSecret: env.PACTPAY_SESSION_SECRET,
   }
 }

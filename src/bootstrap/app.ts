@@ -12,7 +12,7 @@ export type App = Readonly<{ app: FastifyInstance; sessions: SessionStore }>
 const requestsPerMinute = 120
 
 export function createApp(container: Container, nowSeconds = systemClock.nowSeconds): App {
-  const sessions = createSessionStore(nowSeconds)
+  const sessions = createSessionStore(nowSeconds, container.config.sessionSecret)
   const app = Fastify({ logger: false, bodyLimit: 262_144 })
   // A documented bodyless POST, such as asking for a refund offer, must not be a parse error.
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (_request, body, done) => {

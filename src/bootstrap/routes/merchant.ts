@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { toOrderTerms } from '../../adapters/view/fromInput.ts'
 import { openAttempt } from '../../application/attempt.ts'
 import { createOrder } from '../../application/createOrder.ts'
-import { reconcile } from '../../application/publish.ts'
+import { publishStep, reconcile } from '../../application/publish.ts'
 import { offerRefund, submitRefund } from '../../application/refunds.ts'
 import { releaseOrder } from '../../application/release.ts'
 import { createOrderSchema, refundSchema, releaseOrderSchema } from '../../contracts/order.ts'
@@ -126,8 +126,11 @@ async function postRelease(context: Context, request: FastifyRequest, reply: Fas
     variant: parsed.data.variant,
   })
   if (!result.ok) return problem(reply, statusFor(result.error), result.error, result.detail)
-  // 202 reports that a publication was queued. It is not a receipt.
-  return reply.status(202).send(result.value)
+  // Publishing runs here as well as in the worker. A serverless host has no background process,
+  // and the claim is idempotent, so whichever side reaches the job first is the only publisher.
+  const published = await publishStep(context.container.services)
+  // 202 reports that a publication was attempted. It is not a receipt.
+  return reply.status(202).send({ ...result.value, stage: published?.stage ?? 'QUEUED' })
 }
 
 async function postReconcile(context: Context, request: FastifyRequest, reply: FastifyReply) {

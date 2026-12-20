@@ -19,5 +19,5 @@
     "noUnusedParameters": true,
     "noImplicitOverride": true
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "tests/**/*.ts", "types/**/*.d.ts"]
+  "include": ["src/**/*.ts", "src/**/*.tsx", "tests/**/*.ts", "types/**/*.d.ts", "api/**/*.ts"]
 }
