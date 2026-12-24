@@ -12,6 +12,7 @@ export type AppConfig = Readonly<{
   quoteToleranceBps: number
   sessionSecret: string | undefined
   demoOrderId: string | undefined
+  trustProxy: boolean
 }>
 
 const demoMerchantId = '00000000-0000-4000-a000-000000000001'
@@ -58,5 +59,7 @@ export function readConfig(env: Readonly<Record<string, string | undefined>>): A
     // One settled order is readable without a session so a visitor can see real screens and a
     // real receipt. Observers never receive an invite code, a plan body or a signature.
     demoOrderId: env.PACTPAY_DEMO_ORDER_ID,
+    // Vercel overwrites X-Forwarded-For itself. Elsewhere a caller could forge it.
+    trustProxy: env.VERCEL === '1',
   }
 }

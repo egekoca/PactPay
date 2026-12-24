@@ -20,7 +20,7 @@ async function envelope(
     .filter((entry) => entry.variant === job.variant && entry.bodyHash === record.bodyHash)
     .map((entry) => entry.signatureBase64)
   // The channel signs last so an incomplete payer set can never reach the network.
-  const signedXdr = await services.ledger.assemble(record.unsignedXdr, signatures)
+  const signedXdr = await services.ledger.assemble(record.unsignedXdr, signatures, job.orderId)
   const expectedHash = await services.ledger.bodyHash(record.unsignedXdr)
   if (expectedHash !== record.bodyHash) return fail('conflict', 'stored body hash drifted')
   return succeed({ signedXdr, expectedHash })
@@ -76,8 +76,12 @@ async function closeOut(
   return { attemptId: job.attemptId, stage: 'SETTLED', transactionHash, detail: 'verified credit' }
 }
 
-export async function publishStep(services: Services): Promise<PublishReport | undefined> {
-  const job = await services.store.claimPublishJob()
+// A release request names its own order, so it never spends its turn on another merchant's job.
+export async function publishStep(
+  services: Services,
+  orderId?: string,
+): Promise<PublishReport | undefined> {
+  const job = await services.store.claimPublishJob(orderId)
   if (!job) return undefined
   const snapshot = await services.store.readSnapshot(job.orderId)
   if (!snapshot?.attempt) return undefined

@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import type { FundTestAccount } from '../contracts/trial.ts'
 import { api } from './api.ts'
 import type { OrderDraft } from './components/OrderForm.tsx'
 
@@ -48,28 +49,36 @@ export type MerchantOrder = Readonly<{
   act: (action: MerchantAction) => void
 }>
 
-export function useMerchantOrder(): MerchantOrder {
+export function useMerchantOrder(
+  fundTestAccount: FundTestAccount,
+  channelUnfunded: string,
+): MerchantOrder {
   const [orderId, setOrderId] = useState<string | undefined>(undefined)
   const [invites, setInvites] = useState<readonly Invite[]>([])
   const [message, setMessage] = useState('')
 
-  const create = useCallback(async (draft: OrderDraft) => {
-    setMessage('')
-    const session = await api.merchantSession(draft.key)
-    if (!session.ok) {
-      setMessage(session.error.detail)
-      return
-    }
-    const created = await api.createOrder(
-      sampleOrder(draft, `LIS-${Date.now().toString(36).toUpperCase()}`),
-    )
-    if (!created.ok) {
-      setMessage(created.error.detail)
-      return
-    }
-    setOrderId(created.value.orderId)
-    setInvites(created.value.invites)
-  }, [])
+  const create = useCallback(
+    async (draft: OrderDraft) => {
+      setMessage('')
+      const session = draft.key ? await api.merchantSession(draft.key) : await api.openTestSession()
+      if (!session.ok) {
+        setMessage(session.error.detail)
+        return
+      }
+      const created = await api.createOrder(
+        sampleOrder(draft, `LIS-${Date.now().toString(36).toUpperCase()}`),
+      )
+      if (!created.ok) {
+        setMessage(created.error.detail)
+        return
+      }
+      setOrderId(created.value.orderId)
+      setInvites(created.value.invites)
+      const { channel } = created.value
+      if (channel && !(await fundTestAccount(channel))) setMessage(channelUnfunded)
+    },
+    [channelUnfunded, fundTestAccount],
+  )
 
   const act = useCallback(
     async (action: MerchantAction) => {

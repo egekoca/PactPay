@@ -1,4 +1,5 @@
 import type { LedgerPort } from '../../application/ports.ts'
+import { orderChannel } from './channels.ts'
 import type { StellarConfig } from './config.ts'
 import {
   canReceive,
@@ -18,10 +19,12 @@ export function createLedger(config: StellarConfig): LedgerPort {
     network: config.network,
     networkPassphrase: config.networkPassphrase,
     channelAddress: config.channelAddress,
-    status: () => readStatus(config),
+    orderChannel: (orderId) => orderChannel(orderId, config),
+    status: (channel) => readStatus(channel, config),
     buildPlans: async (request) => buildPlans(request, config),
     verifyApproval: async (probe) => verifyApproval(probe, config),
-    assemble: async (unsignedXdr, signatures) => assemble(unsignedXdr, signatures, config),
+    assemble: async (unsignedXdr, signatures, orderId) =>
+      assemble(unsignedXdr, signatures, orderId, config),
     bodyHash: async (unsignedXdr) => bodyHashOf(unsignedXdr, config),
     submit: (signedXdr) => submit(signedXdr, config),
     lookup: (transactionHash) => lookup(transactionHash, config),

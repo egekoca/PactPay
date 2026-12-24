@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 
 export type Session =
-  | Readonly<{ role: 'merchant'; merchantId: string }>
+  | Readonly<{ role: 'merchant'; merchantId: string; open: boolean }>
   | Readonly<{ role: 'participant'; orderId: string; participantId: string }>
 
 export type SessionStore = Readonly<{
@@ -26,7 +26,7 @@ function readPayload(payload: string): Session | undefined {
   const parsed: unknown = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'))
   const row = parsed as Record<string, unknown>
   if (row.role === 'merchant' && typeof row.merchantId === 'string') {
-    return { role: 'merchant', merchantId: row.merchantId }
+    return { role: 'merchant', merchantId: row.merchantId, open: row.open === true }
   }
   if (
     row.role === 'participant' &&

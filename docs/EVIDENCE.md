@@ -47,7 +47,7 @@ public addresses and hashes.
 
 ## Application evidence without a network
 
-`npm run check` runs 103 Node tests and 13 SQL constraint cases.
+`npm run check` runs 112 Node tests and 13 SQL constraint cases.
 
 | Question | Reproducible evidence | Limit |
 | --- | --- | --- |
@@ -55,7 +55,9 @@ public addresses and hashes.
 | Does an approval for A release B? | [Flow tests](../tests/application/flow.test.ts), `body_mismatch`. The signature is bound to one frozen body hash. | Uses a simulated network for submission, with the real builder and verifier. |
 | Does an unknown outcome stay locked? | The same file. The attempt stays `UNKNOWN`, the order stays `OPEN` and a plan B release is refused with `reconcile`. | No crash and restart of a real worker process is recorded. |
 | Do parallel releases collapse? | The same file. The second release returns a conflict and only one submission reaches the network. | Single process. `FOR UPDATE SKIP LOCKED` is exercised on PGlite, not on a real cluster. |
-| Is a role enforced at the API? | [HTTP tests](../tests/api/http.test.ts). A participant cannot sign for someone else and never receives a plan body without a share in it. | Sessions are in memory and do not survive a restart. |
+| Is a role enforced at the API? | [HTTP tests](../tests/api/http.test.ts). A participant cannot sign for someone else and never receives a plan body without a share in it. | Sessions are signed cookies. They cannot be revoked before they expire. |
+| Can an open Testnet merchant reach another merchant's order? | [Open Testnet tests](../tests/api/open-testnet.test.ts). Reads, attempts, reconciliation and refunds return 403. Open sessions are refused on the public network. | Rate limits are held per server instance. |
+| Can an abandoned order block other visitors? | The same file. Every open order has its own channel, and a collecting attempt expires only after both windows close. An unknown outcome stays locked. | A house merchant order still uses the single shared channel. |
 | Are invite codes single use? | The same files. A second redemption returns 409. | Only the digest is stored; the raw code appears once in the creating response. |
 
 ## Standing checklist for any settlement claim

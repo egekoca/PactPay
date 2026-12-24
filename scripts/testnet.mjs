@@ -80,7 +80,7 @@ function approvalsFor(plan, payers, config) {
 }
 
 async function submitAssembled(plan, signatures, config, label) {
-  const signedXdr = assemble(plan.unsignedXdr, signatures, config)
+  const signedXdr = assemble(plan.unsignedXdr, signatures, 'testnet-script', config)
   const transaction = TransactionBuilder.fromXDR(signedXdr, config.networkPassphrase)
   try {
     const result = await server.submitTransaction(transaction)
@@ -310,7 +310,7 @@ async function scenarioWrongDestination(world, config) {
   const verdict = verifyApproval(
     {
       unsignedXdr: tampered.unsignedXdr,
-      signedXdr: assemble(original.unsignedXdr, signatures, config),
+      signedXdr: assemble(original.unsignedXdr, signatures, 'testnet-script', config),
       expectedBodyHash: tampered.bodyHash,
       signerAddress: ege.publicKey(),
     },

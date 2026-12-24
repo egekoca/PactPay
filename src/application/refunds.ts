@@ -51,7 +51,9 @@ export async function offerRefund(
   if (!built.ok) return fail('invalid_state', built.reason)
   const blocked = await unreachablePayer(services, snapshot, built.addressed)
   if (blocked) return fail('not_ready', blocked)
-  const status = await services.ledger.status()
+  const status = await services.ledger.status(
+    snapshot.attempt?.channel ?? services.ledger.channelAddress,
+  )
   // A refund is a new authorized transaction the merchant signs. It is never automatic.
   const offer = await services.ledger.buildRefund({
     merchant: snapshot.order.terms.destination,

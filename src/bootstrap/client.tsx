@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { checkEvidence } from '../adapters/stellar/evidence.ts'
+import { fundTestAccount } from '../adapters/wallet/friendbot.ts'
 import { createVarialSigner } from '../adapters/wallet/varial.ts'
 import { App } from '../ui/App.tsx'
 
@@ -19,6 +20,14 @@ if (root) {
     window.history.replaceState(null, '', url)
   }
   createRoot(root).render(
-    <App check={checkEvidence} wallet={createVarialSigner()} initialCode={code} />,
+    <App
+      check={checkEvidence}
+      wallet={createVarialSigner()}
+      initialCode={code}
+      fundTestAccount={fundTestAccount}
+      openTrialWallets={async () =>
+        (await import('../adapters/wallet/trial.ts')).createTrialWallets()
+      }
+    />,
   )
 }

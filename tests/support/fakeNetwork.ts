@@ -6,6 +6,7 @@ import {
   Operation,
   TransactionBuilder,
 } from '@stellar/stellar-sdk'
+import { orderChannel } from '../../src/adapters/stellar/channels.ts'
 import type { StellarConfig } from '../../src/adapters/stellar/config.ts'
 import { buildPlans } from '../../src/adapters/stellar/plans.ts'
 import { assemble, bodyHashOf, verifyApproval } from '../../src/adapters/stellar/signatures.ts'
@@ -159,6 +160,7 @@ export function createFakeNetwork(startSeconds = 1_700_000_000): FakeNetwork {
     network: config.network,
     networkPassphrase: config.networkPassphrase,
     channelAddress: config.channelAddress,
+    orderChannel: (orderId) => orderChannel(orderId, config),
     status: async (): Promise<LedgerStatus> => ({
       ledgerTimeSeconds: clock,
       ledgerFresh: fresh,
@@ -166,7 +168,8 @@ export function createFakeNetwork(startSeconds = 1_700_000_000): FakeNetwork {
     }),
     buildPlans: async (request) => buildPlans(request, config),
     verifyApproval: async (probe) => verifyApproval(probe, config),
-    assemble: async (unsignedXdr, signatures) => assemble(unsignedXdr, signatures, config),
+    assemble: async (unsignedXdr, signatures, orderId) =>
+      assemble(unsignedXdr, signatures, orderId, config),
     bodyHash: async (unsignedXdr) => bodyHashOf(unsignedXdr, config),
     submit,
     lookup: async (transactionHash): Promise<LookupOutcome> => {

@@ -7,10 +7,10 @@ import type { Session, SessionStore } from '../sessions.ts'
 
 function viewerFor(
   session: Session | undefined,
-  orderId: string,
+  { id: orderId, merchantId }: OrderSnapshot['order'],
   demoOrderId: string | undefined,
 ): Viewer | undefined {
-  if (session?.role === 'merchant') return { role: 'merchant' }
+  if (session?.role === 'merchant' && session.merchantId === merchantId) return { role: 'merchant' }
   if (session?.role === 'participant' && session.orderId === orderId) {
     return { role: 'participant', participantId: session.participantId }
   }
@@ -18,8 +18,18 @@ function viewerFor(
   return undefined
 }
 
+async function readAccess(
+  container: Container,
+  session: Session | undefined,
+  orderId: string,
+): Promise<Viewer | undefined> {
+  if (!session && orderId !== container.config.demoOrderId) return undefined
+  const snapshot = await container.services.store.readSnapshot(orderId)
+  return snapshot ? viewerFor(session, snapshot.order, container.config.demoOrderId) : undefined
+}
+
 async function loadView(container: Container, orderId: string, viewer: Viewer) {
-  const snapshot: OrderSnapshot | undefined = await container.services.store.readSnapshot(orderId)
+  const snapshot = await container.services.store.readSnapshot(orderId)
   if (!snapshot) return undefined
   return buildOrderView(snapshot, viewer, container.config.stellar)
 }
@@ -31,7 +41,7 @@ export function registerReadRoutes(
 ): void {
   app.get('/v1/orders/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
-    const viewer = viewerFor(sessionOf(request, sessions), id, container.config.demoOrderId)
+    const viewer = await readAccess(container, sessionOf(request, sessions), id)
     if (!viewer) return problem(reply, 403, 'forbidden', 'no session for this order')
     const view = await loadView(container, id, viewer)
     if (!view) return problem(reply, 404, 'not_found', 'order does not exist')
@@ -41,7 +51,7 @@ export function registerReadRoutes(
 
   app.get('/v1/orders/:id/receipt', async (request, reply) => {
     const { id } = request.params as { id: string }
-    const viewer = viewerFor(sessionOf(request, sessions), id, container.config.demoOrderId)
+    const viewer = await readAccess(container, sessionOf(request, sessions), id)
     if (!viewer) return problem(reply, 403, 'forbidden', 'no session for this order')
     const view = await loadView(container, id, viewer)
     if (!view) return problem(reply, 404, 'not_found', 'order does not exist')
@@ -52,7 +62,7 @@ export function registerReadRoutes(
 
   app.get('/v1/orders/:id/events', async (request, reply) => {
     const { id } = request.params as { id: string }
-    const viewer = viewerFor(sessionOf(request, sessions), id, container.config.demoOrderId)
+    const viewer = await readAccess(container, sessionOf(request, sessions), id)
     if (!viewer) return problem(reply, 403, 'forbidden', 'no session for this order')
     const since = Number(request.headers['last-event-id'] ?? 0)
     return streamOrder(reply, container, id, viewer, Number.isFinite(since) ? since : 0)

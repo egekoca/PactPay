@@ -432,3 +432,19 @@
     flex-wrap: wrap;
   }
 }
+
+.pp .trialStart {
+  max-width: 800px;
+  margin-inline: auto;
+  padding: var(--pp-s6) var(--pp-s4);
+}
+.pp .trialIntro h1 {
+  margin-top: 0;
+}
+.pp .trialBalance {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.pp .trialRestart {
+  margin-top: var(--pp-s4);
+}

@@ -95,7 +95,7 @@ export async function assembleContext(
 ): Promise<Context | undefined> {
   const attempt = snapshot.attempt
   if (!attempt) return undefined
-  const status = await services.ledger.status()
+  const status = await services.ledger.status(attempt.channel)
   const ledgerTime = status.ledgerTimeSeconds
   const [readyA, readyB, bandA, bandB] = await Promise.all([
     probe(services, snapshot, 'A'),
@@ -111,7 +111,9 @@ export async function assembleContext(
     backupEnd: attempt.windows.backupEndSeconds,
     ledgerFresh: status.ledgerFresh,
     // The frozen body is only spendable while the channel still sits one step below its sequence.
-    sourceSequenceMatches: BigInt(attempt.sequence) === BigInt(status.channelSequence) + 1n,
+    sourceSequenceMatches:
+      status.channelSequence !== undefined &&
+      BigInt(attempt.sequence) === BigInt(status.channelSequence) + 1n,
     backupEnabled: planOf(snapshot.order.terms, 'B') !== undefined,
     backupReleasedByMerchant: snapshot.order.releasedVariant === 'B',
     inventoryHeld: snapshot.order.inventoryHeld,

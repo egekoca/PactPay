@@ -21,7 +21,7 @@ async function postRedeem(context: Context, request: FastifyRequest, reply: Fast
   const result = await redeemInvite(context.container.services, parsed.data.code)
   if (!result.ok) return problem(reply, statusFor(result.error), result.error, result.detail)
   const token = context.sessions.open({ role: 'participant', ...result.value })
-  setSessionCookie(reply, token, context.container.config.stellar.network === 'PUBLIC')
+  setSessionCookie(request, reply, token, context.container.config.stellar.network === 'PUBLIC')
   return reply.send(result.value)
 }
 

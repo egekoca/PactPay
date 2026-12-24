@@ -93,7 +93,11 @@ async function capture(page, name, width) {
 }
 
 async function checkScreens(browser, width, errors) {
-  const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' })
+  const page = await browser.newPage({
+    viewport: { width, height: 900 },
+    reducedMotion: 'reduce',
+    locale: 'tr-TR',
+  })
   page.on('pageerror', (error) => errors.push(`${width}: ${error.name}`))
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(`${width}: browser console error`)

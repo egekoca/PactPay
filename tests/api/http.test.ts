@@ -29,6 +29,7 @@ function containerFor(harness: Harness): Container {
     quoteToleranceBps: 300,
     sessionSecret: 'test-session-secret',
     demoOrderId: undefined,
+    trustProxy: false,
   }
   const services = {
     ...harness.services,

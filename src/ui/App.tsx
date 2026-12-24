@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { PactPayLogo } from '../brand/PactPayLogo.tsx'
 import type { EvidenceCheck } from '../contracts/evidence.ts'
+import type { FundTestAccount, OpenTrialWallets } from '../contracts/trial.ts'
 import type { WalletSigner } from '../contracts/wallet.ts'
 import { Evidence } from './components/Evidence.tsx'
 import { FlowHero } from './components/FlowHero.tsx'
@@ -8,12 +9,15 @@ import { copy, type Language, type Phrases } from './copy.ts'
 import { MerchantConsole } from './MerchantConsole.tsx'
 import { PaymentRoom } from './PaymentRoom.tsx'
 import { records } from './records.ts'
+import { Trial } from './Trial.tsx'
 import { useEntry } from './useEntry.ts'
 import { useNarrowViewport } from './useViewport.ts'
 import '../../design/pactpay.css'
 import './app.css'
 
 export type AppProps = {
+  openTrialWallets: OpenTrialWallets
+  fundTestAccount: FundTestAccount
   check: EvidenceCheck
   wallet: WalletSigner
   initialCode: string | undefined
@@ -45,12 +49,14 @@ function LanguageSwitch({
 function JoinForm({
   phrases,
   onJoin,
+  onTrial,
   onExample,
   demoOrderId,
   message,
 }: {
   phrases: Phrases
   onJoin: (code: string) => void
+  onTrial: () => void
   onExample: () => void
   demoOrderId: string | undefined
   message: string
@@ -58,6 +64,10 @@ function JoinForm({
   const [code, setCode] = useState('')
   return (
     <section className="card">
+      <button type="button" className="primary" onClick={onTrial}>
+        {phrases.tryNow}
+      </button>
+      <p className="note">{phrases.tryNote}</p>
       <h2>{phrases.joinWithCode}</h2>
       <label htmlFor="invite-code">{phrases.inviteCodeLabel}</label>
       <input
@@ -65,7 +75,7 @@ function JoinForm({
         value={code}
         onChange={(event) => setCode(event.target.value.trim())}
       />
-      <button type="button" className="primary" onClick={() => onJoin(code)}>
+      <button type="button" onClick={() => onJoin(code)}>
         {phrases.join}
       </button>
       {demoOrderId ? (
@@ -90,6 +100,7 @@ function JoinScreen({
   phrases,
   language,
   onJoin,
+  onTrial,
   onExample,
   demoOrderId,
   message,
@@ -98,6 +109,7 @@ function JoinScreen({
   check: EvidenceCheck
   language: Language
   onJoin: (code: string) => void
+  onTrial: () => void
   onExample: () => void
   demoOrderId: string | undefined
   message: string
@@ -124,6 +136,7 @@ function JoinScreen({
         <JoinForm
           phrases={phrases}
           onJoin={onJoin}
+          onTrial={onTrial}
           onExample={onExample}
           demoOrderId={demoOrderId}
           message={message}
@@ -144,6 +157,7 @@ function TopBar({
   phrases,
   narrow,
   merchant,
+  away,
   onMerchant,
   language,
   onLanguage,
@@ -151,6 +165,7 @@ function TopBar({
   phrases: Phrases
   narrow: boolean
   merchant: boolean
+  away: boolean
   onMerchant: () => void
   language: Language
   onLanguage: (next: Language) => void
@@ -161,7 +176,7 @@ function TopBar({
       <p className="note">{phrases.brandTagline}</p>
       <div className="bar-actions">
         <button type="button" aria-pressed={merchant} onClick={onMerchant}>
-          {merchant ? phrases.room : phrases.merchantConsole}
+          {away ? phrases.room : phrases.merchantConsole}
         </button>
         <LanguageSwitch language={language} onChange={onLanguage} />
       </div>
@@ -169,9 +184,13 @@ function TopBar({
   )
 }
 
-export function App({ wallet, initialCode, check }: AppProps) {
-  const [language, setLanguage] = useState<Language>('tr')
-  const [merchant, setMerchant] = useState(false)
+type Screen = 'room' | 'merchant' | 'trial'
+const initialScreen = (): Screen => (window.location.hash === '#try' ? 'trial' : 'room')
+const initialLanguage = (): Language => (navigator.language.startsWith('tr') ? 'tr' : 'en')
+
+export function App({ wallet, initialCode, check, openTrialWallets, fundTestAccount }: AppProps) {
+  const [language, setLanguage] = useState<Language>(initialLanguage)
+  const [screen, setScreen] = useState<Screen>(initialScreen)
   useEffect(() => {
     document.documentElement.lang = language
   }, [language])
@@ -184,14 +203,22 @@ export function App({ wallet, initialCode, check }: AppProps) {
       <TopBar
         phrases={phrases}
         narrow={narrow}
-        merchant={merchant}
-        onMerchant={() => setMerchant(!merchant)}
+        merchant={screen === 'merchant'}
+        away={screen !== 'room'}
+        onMerchant={() => setScreen(screen === 'room' ? 'merchant' : 'room')}
         language={language}
         onLanguage={setLanguage}
       />
       <main>
-        {merchant ? (
-          <MerchantConsole phrases={phrases} language={language} />
+        {screen === 'trial' ? (
+          <Trial language={language} phrases={phrases} openWallets={openTrialWallets} />
+        ) : screen === 'merchant' ? (
+          <MerchantConsole
+            phrases={phrases}
+            language={language}
+            fundTestAccount={fundTestAccount}
+            onTrial={() => setScreen('trial')}
+          />
         ) : entry.room ? (
           <PaymentRoom
             orderId={entry.room.orderId}
@@ -206,6 +233,7 @@ export function App({ wallet, initialCode, check }: AppProps) {
             phrases={phrases}
             language={language}
             onJoin={entry.join}
+            onTrial={() => setScreen('trial')}
             onExample={entry.observe}
             demoOrderId={entry.demoOrderId}
             message={entry.message}

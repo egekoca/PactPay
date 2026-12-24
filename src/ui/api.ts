@@ -16,14 +16,19 @@ export type PlanBody = Readonly<{
   networkPassphrase: string
 }>
 
-async function call<T>(
+async function send<T>(
+  seat: string | undefined,
   path: string,
   init: RequestInit,
   read: (value: unknown) => T,
 ): Promise<ApiResult<T>> {
   let response: Response
   try {
-    response = await fetch(path, { credentials: 'same-origin', ...init })
+    response = await fetch(path, {
+      credentials: 'same-origin',
+      ...init,
+      headers: { ...init.headers, ...(seat ? { 'x-pactpay-seat': seat } : {}) },
+    })
   } catch {
     return { ok: false, error: { code: 'offline', detail: 'the server is unreachable', status: 0 } }
   }
@@ -47,47 +52,61 @@ const json = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 })
 
-export const api = {
-  readOrder: (orderId: string) =>
-    call(`/v1/orders/${orderId}`, { method: 'GET' }, (value) => orderViewSchema.parse(value)),
-  redeemInvite: (code: string) =>
-    call<{ orderId: string; participantId: string }>(
-      '/v1/invites/redeem',
-      json({ code }),
-      (value) => value as { orderId: string; participantId: string },
-    ),
-  bindAddress: (orderId: string, address: string) =>
-    call(`/v1/orders/${orderId}/participants`, json({ address }), () => true),
-  readPlan: (orderId: string, variant: 'A' | 'B') =>
-    call(`/v1/orders/${orderId}/plans/${variant}`, { method: 'GET' }, (value) => value as PlanBody),
-  approve: (bodyHash: string, participantId: string, variant: 'A' | 'B', signedXdr: string) =>
-    call(
-      `/v1/plans/${bodyHash}/approvals`,
-      json({ participantId, variant, signedXdr }),
-      (value) => value as { signedCount: number; required: number },
-    ),
-  readDemo: () =>
-    call<{ orderId: string | null }>(
-      '/v1/demo',
-      { method: 'GET' },
-      (value) => value as { orderId: string | null },
-    ),
-  merchantSession: (key: string) => call('/v1/merchant/session', json({ key }), () => true),
-  createOrder: (body: unknown) =>
-    call<{ orderId: string; invites: { participantId: string; code: string }[] }>(
-      '/v1/orders',
-      json(body),
-      (value) => value as { orderId: string; invites: { participantId: string; code: string }[] },
-    ),
-  openAttempt: (orderId: string) =>
-    call(`/v1/orders/${orderId}/attempts`, json({}), (value) => value as { attemptId: string }),
-  release: (
-    orderId: string,
-    request: { variant: 'A' } | { variant: 'B'; inventoryConfirmedFor: string },
-  ) => call(`/v1/orders/${orderId}/release`, json(request), () => true),
-  reconcile: (orderId: string) =>
-    call(`/v1/orders/${orderId}/reconcile`, json({}), (value) => value as { stage: string }),
+type CreatedOrder = Readonly<{
+  orderId: string
+  invites: { participantId: string; code: string }[]
+  // Present for an open Testnet merchant, who funds the order's own fee channel.
+  channel?: string
+}>
+
+export function createApi(seat?: string) {
+  const call = <T>(path: string, init: RequestInit, read: (value: unknown) => T) =>
+    send(seat, path, init, read)
+  return {
+    readOrder: (orderId: string) =>
+      call(`/v1/orders/${orderId}`, { method: 'GET' }, (value) => orderViewSchema.parse(value)),
+    redeemInvite: (code: string) =>
+      call<{ orderId: string; participantId: string }>(
+        '/v1/invites/redeem',
+        json({ code }),
+        (value) => value as { orderId: string; participantId: string },
+      ),
+    bindAddress: (orderId: string, address: string) =>
+      call(`/v1/orders/${orderId}/participants`, json({ address }), () => true),
+    readPlan: (orderId: string, variant: 'A' | 'B') =>
+      call(
+        `/v1/orders/${orderId}/plans/${variant}`,
+        { method: 'GET' },
+        (value) => value as PlanBody,
+      ),
+    approve: (bodyHash: string, participantId: string, variant: 'A' | 'B', signedXdr: string) =>
+      call(
+        `/v1/plans/${bodyHash}/approvals`,
+        json({ participantId, variant, signedXdr }),
+        (value) => value as { signedCount: number; required: number },
+      ),
+    readDemo: () =>
+      call<{ orderId: string | null }>(
+        '/v1/demo',
+        { method: 'GET' },
+        (value) => value as { orderId: string | null },
+      ),
+    openTestSession: () => call('/v1/merchant/test-session', json({}), () => true),
+    merchantSession: (key: string) => call('/v1/merchant/session', json({ key }), () => true),
+    createOrder: (body: unknown) =>
+      call<CreatedOrder>('/v1/orders', json(body), (value) => value as CreatedOrder),
+    openAttempt: (orderId: string) =>
+      call(`/v1/orders/${orderId}/attempts`, json({}), (value) => value as { attemptId: string }),
+    release: (
+      orderId: string,
+      request: { variant: 'A' } | { variant: 'B'; inventoryConfirmedFor: string },
+    ) => call(`/v1/orders/${orderId}/release`, json(request), () => true),
+    reconcile: (orderId: string) =>
+      call(`/v1/orders/${orderId}/reconcile`, json({}), (value) => value as { stage: string }),
+  }
 }
+
+export const api = createApi()
 
 export type OrderStream = Readonly<{ close: () => void }>
 

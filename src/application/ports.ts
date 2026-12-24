@@ -153,7 +153,8 @@ export type Readiness = Readonly<{ spendable: boolean; recipientsReady: boolean 
 export type LedgerStatus = Readonly<{
   ledgerTimeSeconds: number
   ledgerFresh: boolean
-  channelSequence: string
+  // Absent while the channel account does not exist on the ledger yet.
+  channelSequence: string | undefined
 }>
 
 export type RefundBuild = Readonly<{
@@ -169,10 +170,11 @@ export type LedgerPort = Readonly<{
   network: StellarNetwork
   networkPassphrase: string
   channelAddress: string
-  status: () => Promise<LedgerStatus>
+  orderChannel: (orderId: string) => string
+  status: (channel: string) => Promise<LedgerStatus>
   buildPlans: (request: BuildRequest) => Promise<readonly BuiltPlan[]>
   verifyApproval: (probe: ApprovalProbe) => Promise<ApprovalVerdict>
-  assemble: (unsignedXdr: string, signatures: readonly string[]) => Promise<string>
+  assemble: (unsignedXdr: string, signatures: readonly string[], orderId: string) => Promise<string>
   bodyHash: (unsignedXdr: string) => Promise<string>
   submit: (signedXdr: string) => Promise<SubmitOutcome>
   lookup: (transactionHash: string) => Promise<LookupOutcome>
@@ -194,14 +196,18 @@ export type Store = Readonly<{
   findInvite: (codeDigest: string) => Promise<InviteRecord | undefined>
   redeemInvite: (codeDigest: string, atSeconds: number) => Promise<InviteRecord | undefined>
   setParticipantAddress: (orderId: string, participantId: string, address: string) => Promise<void>
-  openAttempt: (attempt: AttemptRecord, plans: readonly PlanRecord[]) => Promise<void>
+  expireLapsedAttempts: (channel: string, ledgerTimeSeconds: number) => Promise<void>
+  openAttempt: (
+    attempt: AttemptRecord,
+    plans: readonly PlanRecord[],
+  ) => Promise<'opened' | 'conflict'>
   saveApproval: (approval: ApprovalRecord) => Promise<'stored' | 'duplicate'>
   releaseForPublish: (
     attemptId: string,
     expectedVersion: number,
     job: PublishJob,
   ) => Promise<'queued' | 'conflict'>
-  claimPublishJob: () => Promise<PublishJob | undefined>
+  claimPublishJob: (orderId?: string) => Promise<PublishJob | undefined>
   markSubmitting: (attemptId: string, expectedHash: string) => Promise<void>
   markStage: (attemptId: string, stage: AttemptStage) => Promise<void>
   settle: (settlement: SettlementRecord) => Promise<'settled' | 'duplicate'>

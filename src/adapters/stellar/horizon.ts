@@ -48,11 +48,20 @@ function balanceAsset(row: BalanceRow, network: AssetRef['network']): AssetRef {
   return { network, code: row.asset_code ?? '', issuer: row.asset_issuer }
 }
 
-export async function readStatus(config: StellarConfig): Promise<LedgerStatus> {
+async function readSequence(server: Horizon.Server, channel: string): Promise<string | undefined> {
+  try {
+    return (await server.loadAccount(channel)).sequenceNumber()
+  } catch (error) {
+    if ((error as { response?: { status?: number } }).response?.status === 404) return undefined
+    throw error
+  }
+}
+
+export async function readStatus(channel: string, config: StellarConfig): Promise<LedgerStatus> {
   const server = createServer(config)
-  const [ledgers, account] = await Promise.all([
+  const [ledgers, channelSequence] = await Promise.all([
     server.ledgers().order('desc').limit(1).call(),
-    server.loadAccount(config.channelAddress),
+    readSequence(server, channel),
   ])
   const latest = ledgers.records[0]
   const closedAt = latest ? Math.floor(new Date(latest.closed_at).getTime() / 1000) : 0
@@ -61,7 +70,7 @@ export async function readStatus(config: StellarConfig): Promise<LedgerStatus> {
     ledgerTimeSeconds: closedAt,
     // A ledger older than the freshness window cannot support a time bound decision.
     ledgerFresh: closedAt > 0 && nowSeconds - closedAt <= freshnessWindowSeconds,
-    channelSequence: account.sequenceNumber(),
+    channelSequence,
   }
 }
 

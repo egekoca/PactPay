@@ -34,14 +34,31 @@ export function readCookie(request: FastifyRequest, name: string): string | unde
   return undefined
 }
 
-export function setSessionCookie(reply: FastifyReply, token: string, secure: boolean): void {
+// The browser trial plays the merchant and every guest from one page. A seat header picks which
+// HttpOnly cookie speaks, and each cookie still carries only its own signed role.
+export function sessionCookieName(request: FastifyRequest): string {
+  const seat = request.headers['x-pactpay-seat']
+  return typeof seat === 'string' && /^[a-z]{1,12}$/.test(seat)
+    ? `${sessionCookie}_${seat}`
+    : sessionCookie
+}
+
+export function setSessionCookie(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  token: string,
+  secure: boolean,
+): void {
   const flags = ['Path=/', 'HttpOnly', 'SameSite=Strict', 'Max-Age=21600']
   if (secure) flags.push('Secure')
-  reply.header('Set-Cookie', `${sessionCookie}=${encodeURIComponent(token)}; ${flags.join('; ')}`)
+  reply.header(
+    'Set-Cookie',
+    `${sessionCookieName(request)}=${encodeURIComponent(token)}; ${flags.join('; ')}`,
+  )
 }
 
 export function sessionOf(request: FastifyRequest, sessions: SessionStore): Session | undefined {
-  return sessions.read(readCookie(request, sessionCookie))
+  return sessions.read(readCookie(request, sessionCookieName(request)))
 }
 
 export function digestOf(value: unknown): string {

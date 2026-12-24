@@ -1,5 +1,6 @@
 import { Keypair, TransactionBuilder, xdr } from '@stellar/stellar-sdk'
 import type { ApprovalProbe, ApprovalVerdict } from '../../application/ports.ts'
+import { channelSigner } from './channels.ts'
 import type { StellarConfig } from './config.ts'
 import { signatureBytes, toHex } from './hex.ts'
 
@@ -40,6 +41,7 @@ export function verifyApproval(probe: ApprovalProbe, config: StellarConfig): App
 export function assemble(
   unsignedXdr: string,
   signatures: readonly string[],
+  orderId: string,
   config: StellarConfig,
 ): string {
   const transaction = decode(unsignedXdr, config)
@@ -47,6 +49,6 @@ export function assemble(
     transaction.signatures.push(xdr.DecoratedSignature.fromXDR(entry, 'base64'))
   }
   // The fee channel signs last, after every payer signature is already attached.
-  transaction.sign(Keypair.fromSecret(config.channelSecret))
+  transaction.sign(channelSigner(transaction.source, orderId, config))
   return transaction.toXDR()
 }

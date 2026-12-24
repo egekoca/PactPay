@@ -31,6 +31,7 @@
   color: var(--pp-ink);
   font: 400 1rem / 1.5 var(--pp-font);
   background: var(--pp-canvas);
+  min-height: 100vh;
 }
 .pp * {
   box-sizing: border-box;

@@ -13,15 +13,27 @@ export type OrderFormProps = {
   message: string
   onChange: (next: OrderDraft) => void
   onSubmit: () => void
+  onTrial: () => void
 }
 
-export function OrderForm({ draft, phrases, message, onChange, onSubmit }: OrderFormProps) {
+export function OrderForm({
+  draft,
+  phrases,
+  message,
+  onChange,
+  onSubmit,
+  onTrial,
+}: OrderFormProps) {
   const field = (key: keyof OrderDraft) => (event: { target: { value: string } }) =>
     onChange({ ...draft, [key]: event.target.value.trim() })
   return (
     <section className="card">
       <h1>{phrases.merchantConsole}</h1>
-      <label htmlFor="merchant-key">Merchant key</label>
+      <p className="note">{phrases.consoleHelp}</p>
+      <button type="button" onClick={onTrial}>
+        {phrases.tryNow}
+      </button>
+      <label htmlFor="merchant-key">{phrases.merchantKey}</label>
       <input id="merchant-key" type="password" value={draft.key} onChange={field('key')} />
       <label htmlFor="destination">{phrases.recipient}</label>
       <input
@@ -30,9 +42,9 @@ export function OrderForm({ draft, phrases, message, onChange, onSubmit }: Order
         placeholder="G..."
         onChange={field('destination')}
       />
-      <label htmlFor="issuer">{phrases.asset}</label>
+      <label htmlFor="issuer">{phrases.issuer}</label>
       <input id="issuer" value={draft.issuer} placeholder="G..." onChange={field('issuer')} />
-      <label htmlFor="asset-code">Code</label>
+      <label htmlFor="asset-code">{phrases.assetCode}</label>
       <input id="asset-code" value={draft.assetCode} onChange={field('assetCode')} />
       <button type="button" className="primary" onClick={onSubmit}>
         {phrases.openOrder}

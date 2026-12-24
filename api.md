@@ -6,6 +6,8 @@ Bu dokümandaki uçların tamamı `src/bootstrap/routes/` altında uygulandı. A
 
 | Yöntem ve yol | Kim | İşlev |
 |---|---|---|
+| POST /v1/merchant/session | İşletme | İşletme anahtarını kısa bir oturuma dönüştür. |
+| POST /v1/merchant/test-session | Herkes, yalnızca Testnet | Anahtarsız, yeni kimlikli işletme oturumu aç. Yalnızca kendi oluşturduğu siparişlere erişir. Sipariş yanıtı, ziyaretçinin fonlayacağı `channel` adresini içerir. |
 | POST /v1/orders | İşletme | Siparişi ve katılım haklarını oluştur. |
 | POST /v1/invites/redeem | Davetli | Tek kullanımlık kodu ilgili katılımcıya bağlı kısa bir oturuma dönüştür. |
 | POST /v1/orders/{id}/participants | Katılımcı | Kendi adresini doğrula ve kaynak varlığını seç. |
@@ -40,4 +42,4 @@ Bu dokümandaki uçların tamamı `src/bootstrap/routes/` altında uygulandı. A
 - Ödeme gönderimi kuyruğa alınırsa 202. Makbuz yalnızca zincirdeki başarı, alıcı, varlık ve miktar doğrulamasından sonra üretilir.
 - Katılımcı adına otomatik imza atılmaz. Özel anahtar alınmaz. İmzalı zarflar, davet kodları ve kimlik doğrulama sırları URL sorgusuna, analitiğe ve olay akışına girmez.
 - Çerezli oturumlarda aynı kaynak, HttpOnly, Secure ve SameSite kısıtlamaları, CSRF önlemleri ve kullanıcı bazlı yetkilendirme gerekir. Davet kodunu bağlantı parçasından okuyup POST ile değiştirin, sonra tarayıcı geçmişindeki adresi temizleyin.
-
+- Aynı tarayıcı birden çok rol oynayacaksa `X-Pactpay-Seat` başlığı hangi HttpOnly çerezin kullanılacağını seçer. Başlık yetki vermez, rol imzalı çerezden okunur.

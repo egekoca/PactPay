@@ -14,6 +14,17 @@ three-person usability study. Limits are listed in [the evidence map](docs/EVIDE
 
 **https://pactpay-gamma.vercel.app**
 
+**Try it without a wallet or an account: https://pactpay-gamma.vercel.app/#try**
+
+The page opens throwaway Testnet wallets in your browser. You sign for each guest, collect as the
+merchant, open the receipt on Stellar Expert and then try to collect twice. Plan A takes under a
+minute. Plan B waits for the main plan's 60 second window to lapse first. These wallets are generated
+by the page, so a trial is not evidence of three independent people or of an extension wallet.
+
+The merchant console is open on Testnet too. Leave the merchant key empty to get a merchant identity
+that reaches only the orders you create. Each such order has its own fee channel, funded on Testnet
+by the visitor's browser, so visitors cannot block each other.
+
 The API runs as a serverless function, the database is a managed Postgres and the fee channel is a
 Testnet account funded by friendbot. A run against that deployment on 20 December 2026 collected
 300 PPUSD from three separate wallets in one transaction,
@@ -34,7 +45,7 @@ Node.js 24. No database daemon, wallet, seed or environment variable is needed f
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund
-npm run check     # policy, lint, strict types, 103 tests, 13 SQL constraint cases, build
+npm run check     # policy, lint, strict types, 112 tests, 13 SQL constraint cases, build
 npm run demo      # offline replay of the archived isolated Stellar Core experiment
 ```
 
@@ -58,7 +69,7 @@ PACTPAY_CHANNEL_SECRET=S... PACTPAY_NETWORK=TESTNET npm run dev:api
 | `PACTPAY_NETWORK` | `TESTNET` | `TESTNET`, `PUBLIC` or `LOCAL` |
 | `PACTPAY_CHANNEL_SECRET` | unset | Fee channel seed. Without it the server refuses to publish. |
 | `PACTPAY_DATABASE_URL` | unset | PostgreSQL connection string. Unset uses in-memory PGlite. |
-| `PACTPAY_MERCHANT_KEY` | `pactpay-dev-merchant` | Development merchant sign-in key. |
+| `PACTPAY_MERCHANT_KEY` | `pactpay-dev-merchant` | Sign-in key for the house merchant. Open Testnet sessions do not use it. |
 | `PACTPAY_HORIZON_URL` | network default | Horizon endpoint |
 | `PACTPAY_QUOTE_TOLERANCE_BPS` | `300` | Allowed drift between a signed conversion cap and the live reference |
 | `PORT` | `8787` | API port |

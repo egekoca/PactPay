@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { FundTestAccount } from '../contracts/trial.ts'
 import type { OrderView } from '../contracts/view.ts'
 import { InviteList, type OrderDraft, OrderForm } from './components/OrderForm.tsx'
 import { ReceiptCard } from './components/Receipt.tsx'
@@ -8,7 +9,12 @@ import { formatAmount, windowLabel } from './format.ts'
 import { type MerchantAction, useMerchantOrder } from './useMerchantOrder.ts'
 import { useOrderStream } from './useOrderStream.ts'
 
-export type MerchantConsoleProps = { phrases: Phrases; language: string }
+export type MerchantConsoleProps = {
+  phrases: Phrases
+  language: string
+  fundTestAccount: FundTestAccount
+  onTrial: () => void
+}
 
 function PlanRows({
   order,
@@ -51,7 +57,8 @@ function Actions({
     )
   }
   if (order.stage === 'SIGNING') return null
-  if (order.stage !== 'COLLECTING') {
+  const lastSecond = Math.max(...order.plans.map((plan) => plan.endSeconds))
+  if (order.stage !== 'COLLECTING' || lastSecond * 1000 < Date.now()) {
     return (
       <button type="button" onClick={() => onAction('attempt')}>
         {phrases.openAttempt}
@@ -119,19 +126,25 @@ function OrderPanel({
   )
 }
 
-export function MerchantConsole({ phrases, language }: MerchantConsoleProps) {
+export function MerchantConsole({
+  phrases,
+  language,
+  fundTestAccount,
+  onTrial,
+}: MerchantConsoleProps) {
   const [draft, setDraft] = useState<OrderDraft>({
-    key: 'pactpay-dev-merchant',
+    key: '',
     destination: '',
     issuer: '',
     assetCode: 'PPUSD',
   })
-  const merchant = useMerchantOrder()
+  const merchant = useMerchantOrder(fundTestAccount, phrases.channelUnfunded)
   const order = useOrderStream(merchant.orderId)
   return (
     <div className="sheet">
       <div>
         <OrderForm
+          onTrial={onTrial}
           draft={draft}
           phrases={phrases}
           message={merchant.message}

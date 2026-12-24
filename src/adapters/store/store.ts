@@ -144,15 +144,13 @@ export function createStore(sql: Sql): Store {
         )
         await bump(tx, orderId)
       }),
-    openAttempt: (attempt, plans) =>
-      sql.transaction(async (tx) => {
-        await insertAttempt(tx, attempt, plans)
-        await bump(tx, attempt.orderId)
-      }),
+    expireLapsedAttempts: (channel, ledgerTimeSeconds) =>
+      expireLapsed(sql, channel, ledgerTimeSeconds),
+    openAttempt: (attempt, plans) => storeAttempt(sql, attempt, plans),
     saveApproval: (approval) => storeApproval(sql, approval),
     releaseForPublish: (attemptId, expectedVersion, job) =>
       sql.transaction((tx) => queuePublish(tx, attemptId, expectedVersion, job)),
-    claimPublishJob: () => claimJob(sql),
+    claimPublishJob: (orderId) => claimJob(sql, orderId),
     markSubmitting: async (attemptId, expectedHash) => {
       await sql.query(
         "UPDATE attempts SET expected_hash=$2, stage='SUBMITTED' WHERE id=$1 AND stage='SIGNING'",
@@ -189,6 +187,32 @@ async function insertMembers(
       invite.orderId,
       invite.participantId,
     ])
+  }
+}
+
+// A COLLECTING attempt never received the channel signature. Past its last time bound the network
+// can no longer include either body, so its channel is free for the next booking.
+async function expireLapsed(sql: Sql, channel: string, ledgerTimeSeconds: number): Promise<void> {
+  await sql.query(
+    "UPDATE attempts SET stage='EXPIRED' WHERE channel=$1 AND stage='COLLECTING' AND end_b<$2",
+    [channel, ledgerTimeSeconds],
+  )
+}
+
+async function storeAttempt(
+  sql: Sql,
+  attempt: AttemptRecord,
+  plans: readonly PlanRecord[],
+): Promise<'opened' | 'conflict'> {
+  try {
+    return await sql.transaction(async (tx) => {
+      await insertAttempt(tx, attempt, plans)
+      await bump(tx, attempt.orderId)
+      return 'opened' as const
+    })
+  } catch (error) {
+    if (isUniqueViolation(error)) return 'conflict'
+    throw error
   }
 }
 
@@ -299,13 +323,15 @@ async function queuePublish(
   return 'queued'
 }
 
-async function claimJob(sql: Sql): Promise<PublishJob | undefined> {
+async function claimJob(sql: Sql, orderId: string | undefined): Promise<PublishJob | undefined> {
   const claimed = await sql.query(
     `UPDATE publish_jobs SET claimed_at=now()
      WHERE dedupe_key = (
-       SELECT dedupe_key FROM publish_jobs WHERE claimed_at IS NULL
+       SELECT dedupe_key FROM publish_jobs
+       WHERE claimed_at IS NULL AND ($1::uuid IS NULL OR order_id=$1::uuid)
        ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
      RETURNING *`,
+    [orderId ?? null],
   )
   const row = claimed.rows[0]
   return row ? toPublishJob(row) : undefined
