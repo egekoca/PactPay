@@ -230,7 +230,7 @@ export type Store = Readonly<{
 export type Notifier = Readonly<{ publish: (orderId: string, version: number) => void }>
 
 // The band is a team decision, not a protocol rule, so it travels with the services.
-export type Policy = Readonly<{ quoteToleranceBps: number; quoteHoldSeconds: number }>
+export type Policy = Readonly<{ quoteToleranceBps: number }>
 
 export type Services = Readonly<{
   policy: Policy

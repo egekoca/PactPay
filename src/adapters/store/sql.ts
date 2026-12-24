@@ -11,7 +11,7 @@ export type Sql = Readonly<{
 }>
 
 function wrapPoolClient(
-  client: Readonly<{ query: (t: string, p?: readonly unknown[]) => Promise<SqlResult> }>,
+  client: Readonly<{ query: (text: string, params?: readonly unknown[]) => Promise<SqlResult> }>,
 ): Sql {
   const query = (text: string, params: readonly unknown[] = []) => client.query(text, params)
   return {

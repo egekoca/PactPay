@@ -12,9 +12,7 @@ export function parseUnits(input: string): bigint {
 }
 
 export function exactSplit(total: string, shares: readonly string[]): boolean {
-  const expected = parseUnits(total)
-  const received = shares.reduce((sum, share) => sum + parseUnits(share), 0n)
-  return received === expected
+  return sumUnits(shares) === parseUnits(total)
 }
 
 export function formatUnits(units: bigint): string {

@@ -5,7 +5,7 @@ import type { OrderTerms, PaymentLeg, PlanTerms } from '../../domain/terms.ts'
 
 // Zod leaves optional keys absent. The domain keeps them present and explicitly undefined so an
 // exhaustive comparison never treats a missing issuer as a different shape.
-export function toAssetRef(input: AssetRefInput): AssetRef {
+function toAssetRef(input: AssetRefInput): AssetRef {
   return { network: input.network, code: input.code, issuer: input.issuer }
 }
 

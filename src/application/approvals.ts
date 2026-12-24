@@ -1,6 +1,7 @@
-import { type PlanVariant, planOf } from '../domain/terms.ts'
+import { type PlanVariant, payerShare, planOf } from '../domain/terms.ts'
 import type { Services } from './ports.ts'
 import { fail, type Outcome, succeed } from './result.ts'
+import { approvalsOf, planRecordOf } from './snapshot.ts'
 
 export type ApproveCommand = Readonly<{
   orderId: string
@@ -20,13 +21,13 @@ export async function submitApproval(
   if (attempt.stage !== 'COLLECTING') return fail('invalid_state', 'attempt is not collecting')
   const plan = planOf(order.terms, command.variant)
   if (!plan) return fail('not_found', `plan ${command.variant} is not offered`)
-  const leg = plan.legs.find((entry) => entry.payerId === command.participantId)
-  if (!leg) return fail('forbidden', `plan ${command.variant} has no share for this participant`)
+  if (!payerShare(plan, command.participantId))
+    return fail('forbidden', `plan ${command.variant} has no share for this participant`)
   const participant = snapshot.participants.find(
     (entry) => entry.participantId === command.participantId,
   )
   if (!participant?.address) return fail('not_ready', 'participant has no verified address')
-  const record = snapshot.plans.find((entry) => entry.variant === command.variant)
+  const record = planRecordOf(snapshot, command.variant)
   if (!record) return fail('not_found', 'plan body is missing')
 
   // An approval is bound to one body hash, so a signature collected for A cannot release B.
@@ -45,11 +46,7 @@ export async function submitApproval(
     signerAddress: participant.address,
     signatureBase64: verdict.signatureBase64,
   })
-  const signers = new Set(
-    snapshot.approvals
-      .filter((entry) => entry.variant === command.variant && entry.bodyHash === record.bodyHash)
-      .map((entry) => entry.participantId),
-  )
+  const signers = new Set(approvalsOf(snapshot, record).map((entry) => entry.participantId))
   signers.add(command.participantId)
   services.notifier.publish(order.id, order.version)
   return succeed({

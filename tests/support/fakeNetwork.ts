@@ -109,7 +109,6 @@ export function createFakeNetwork(startSeconds = 1_700_000_000): FakeNetwork {
     network: 'TESTNET',
     networkPassphrase: Networks.TESTNET,
     horizonUrl: 'memory',
-    explorerBase: '',
     baseFeeStroops: '100000',
     channelAddress: channel.publicKey(),
     channelSecret: channel.secret(),

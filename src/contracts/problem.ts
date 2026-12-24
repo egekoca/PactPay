@@ -5,4 +5,3 @@ export const problemSchema = z.object({
   code: z.string(),
   detail: z.string(),
 })
-export type Problem = z.infer<typeof problemSchema>

@@ -1,8 +1,9 @@
 import type { OrderSnapshot } from '../../application/ports.ts'
+import { approvalsOf, planRecordOf } from '../../application/snapshot.ts'
 import type { LegView, OrderView, PlanView, ReceiptView } from '../../contracts/view.ts'
 import { formatUnits } from '../../domain/amount.ts'
 import { assetLabel, sameAsset } from '../../domain/asset.ts'
-import type { PlanTerms, PlanVariant } from '../../domain/terms.ts'
+import type { PlanTerms } from '../../domain/terms.ts'
 import { explorerUrl, type StellarConfig } from '../stellar/config.ts'
 
 export type Viewer =
@@ -26,11 +27,9 @@ function planView(
   snapshot: OrderSnapshot,
   viewerId: string | undefined,
 ): PlanView {
-  const record = snapshot.plans.find((entry) => entry.variant === plan.variant)
+  const record = planRecordOf(snapshot, plan.variant)
   const windows = snapshot.attempt?.windows
-  const signedBy = snapshot.approvals
-    .filter((entry) => entry.variant === plan.variant && entry.bodyHash === record?.bodyHash)
-    .map((entry) => entry.participantId)
+  const approvals = record ? approvalsOf(snapshot, record) : []
   const primary = plan.variant === 'A'
   const reference = viewerId === undefined ? undefined : record?.references[viewerId]
   return {
@@ -40,7 +39,7 @@ function planView(
     startSeconds: (primary ? windows?.primaryStartSeconds : windows?.backupStartSeconds) ?? 0,
     endSeconds: (primary ? windows?.primaryEndSeconds : windows?.backupEndSeconds) ?? 0,
     ...(record ? { bodyHash: record.bodyHash } : {}),
-    signedBy,
+    signedBy: approvals.map((approval) => approval.participantId),
     requiredPayers: plan.legs.map((leg) => leg.payerId),
     open: record !== undefined && snapshot.attempt?.stage === 'COLLECTING',
   }
@@ -96,8 +95,4 @@ export function buildOrderView(
     ...(viewerId ? { viewerId } : {}),
     viewerRole: viewer.role,
   }
-}
-
-export function signatureCount(view: OrderView, variant: PlanVariant): number {
-  return view.plans.find((plan) => plan.variant === variant)?.signedBy.length ?? 0
 }

@@ -1,13 +1,13 @@
 import { Account, Asset, Memo, Operation, TransactionBuilder } from '@stellar/stellar-sdk'
-import type { BuildRequest, BuiltPlan, RefundBuild } from '../../application/ports.ts'
-
-type BuildRefundRequest = RefundBuild
-
-import type { AssetRef } from '../../domain/asset.ts'
-import { isNativeAsset, sameAsset } from '../../domain/asset.ts'
+import type { BuildRequest, BuiltPlan, BuiltRefund, RefundBuild } from '../../application/ports.ts'
+import { type AssetRef, isNativeAsset, sameAsset } from '../../domain/asset.ts'
 import type { PaymentLeg, PlanTerms } from '../../domain/terms.ts'
 import type { StellarConfig } from './config.ts'
 import { toHex } from './hex.ts'
+
+type TimeBounds = Readonly<{ minTime: number; maxTime: number }>
+
+const memoByteLimit = 28
 
 export function toAsset(ref: AssetRef): Asset {
   return isNativeAsset(ref) ? Asset.native() : new Asset(ref.code, ref.issuer ?? '')
@@ -37,41 +37,67 @@ function legOperation(leg: PaymentLeg, request: BuildRequest, target: AssetRef) 
   })
 }
 
-function buildOne(
-  plan: PlanTerms,
-  request: BuildRequest,
+// The SDK increments the account sequence while building, so the account starts one step below.
+function openTransaction(
+  source: string,
+  sequence: string,
+  bounds: TimeBounds,
   config: StellarConfig,
-  bounds: Readonly<{ minTime: number; maxTime: number }>,
-): BuiltPlan {
-  const previous = (BigInt(request.sequence) - 1n).toString()
-  const builder = new TransactionBuilder(new Account(request.channel, previous), {
+): TransactionBuilder {
+  const previous = (BigInt(sequence) - 1n).toString()
+  return new TransactionBuilder(new Account(source, previous), {
     networkPassphrase: config.networkPassphrase,
     fee: config.baseFeeStroops,
     timebounds: { minTime: String(bounds.minTime), maxTime: String(bounds.maxTime) },
   })
+}
+
+function freeze(
+  builder: TransactionBuilder,
+  memo: string,
+): Readonly<{ bodyHash: string; unsignedXdr: string }> {
+  const transaction = builder.addMemo(Memo.text(memo.slice(0, memoByteLimit))).build()
+  return { bodyHash: toHex(transaction.hash()), unsignedXdr: transaction.toXDR() }
+}
+
+function buildPlan(
+  plan: PlanTerms,
+  request: BuildRequest,
+  config: StellarConfig,
+  bounds: TimeBounds,
+): BuiltPlan {
+  const builder = openTransaction(request.channel, request.sequence, bounds, config)
   for (const leg of plan.legs)
     builder.addOperation(legOperation(leg, request, request.terms.targetAsset))
-  const transaction = builder.addMemo(Memo.text(request.memo.slice(0, 28))).build()
   return {
     variant: plan.variant,
-    bodyHash: toHex(transaction.hash()),
-    unsignedXdr: transaction.toXDR(),
+    ...freeze(builder, request.memo),
     quoteUntilSeconds: plan.legs.some((leg) => leg.sourceMaxAmount) ? bounds.maxTime : undefined,
     legs: plan.legs,
   }
 }
 
+export function buildPlans(request: BuildRequest, config: StellarConfig): readonly BuiltPlan[] {
+  const { windows } = request
+  return request.terms.plans.map((plan) =>
+    buildPlan(
+      plan,
+      request,
+      config,
+      plan.variant === 'A'
+        ? { minTime: windows.primaryStartSeconds, maxTime: windows.primaryEndSeconds }
+        : { minTime: windows.backupStartSeconds, maxTime: windows.backupEndSeconds },
+    ),
+  )
+}
+
 export function buildRefundBody(
-  request: BuildRefundRequest,
+  request: RefundBuild,
   config: StellarConfig,
   sequence: string,
-): Readonly<{ bodyHash: string; unsignedXdr: string }> {
-  const previous = (BigInt(sequence) - 1n).toString()
-  const builder = new TransactionBuilder(new Account(request.merchant, previous), {
-    networkPassphrase: config.networkPassphrase,
-    fee: config.baseFeeStroops,
-    timebounds: { minTime: '0', maxTime: String(request.validSeconds) },
-  })
+): BuiltRefund {
+  const bounds = { minTime: 0, maxTime: request.validSeconds }
+  const builder = openTransaction(request.merchant, sequence, bounds, config)
   for (const payout of request.payouts) {
     builder.addOperation(
       Operation.payment({
@@ -82,20 +108,5 @@ export function buildRefundBody(
       }),
     )
   }
-  const transaction = builder.addMemo(Memo.text(request.memo.slice(0, 28))).build()
-  return { bodyHash: toHex(transaction.hash()), unsignedXdr: transaction.toXDR() }
-}
-
-export function buildPlans(request: BuildRequest, config: StellarConfig): readonly BuiltPlan[] {
-  const { windows } = request
-  return request.terms.plans.map((plan) =>
-    buildOne(
-      plan,
-      request,
-      config,
-      plan.variant === 'A'
-        ? { minTime: windows.primaryStartSeconds, maxTime: windows.primaryEndSeconds }
-        : { minTime: windows.backupStartSeconds, maxTime: windows.backupEndSeconds },
-    ),
-  )
+  return freeze(builder, request.memo)
 }

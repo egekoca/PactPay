@@ -1,4 +1,5 @@
-export type Plan = 'A' | 'B'
+import type { PlanVariant } from './terms.ts'
+
 export type NetworkFact = 'unused' | 'unresolved' | 'included_failure' | 'paid'
 export type PlanFacts = Readonly<{
   termsMatch: boolean
@@ -22,7 +23,7 @@ export type Context = Readonly<{
   B: PlanFacts
 }>
 export type Decision =
-  | { action: 'prepare_channel_signature'; plan: Plan }
+  | { action: 'prepare_channel_signature'; plan: PlanVariant }
   | { action: 'stop'; reason: 'paid' | 'cancelled' | 'expired' | 'invalid_clock' | 'invalid_terms' }
   | { action: 'wait'; reason: 'reconcile' | 'payer_signatures' | 'merchant_release' | 'inventory' }
   | { action: 'rebuild'; reason: 'consumed' | 'stale_quote' | 'not_payable' }
@@ -34,13 +35,13 @@ function validWindow({ ledgerTime, primaryEnd, backupEnd }: Context): boolean {
   return valid && primaryEnd < backupEnd
 }
 
-function selectPlan(context: Context): Plan | undefined {
+function selectPlan(context: Context): PlanVariant | undefined {
   if (context.ledgerTime <= context.primaryEnd) return 'A'
   if (context.backupEnabled && context.ledgerTime <= context.backupEnd) return 'B'
   return undefined
 }
 
-function reviewPlan(context: Context, plan: Plan): Decision {
+function reviewPlan(context: Context, plan: PlanVariant): Decision {
   const facts = context[plan]
   if (!facts.termsMatch) return { action: 'stop', reason: 'invalid_terms' }
   if (!facts.signedByAllPayers) return { action: 'wait', reason: 'payer_signatures' }
@@ -61,10 +62,7 @@ export function decide(context: Context): Decision {
   if (!context.ledgerFresh || context.fact === 'unresolved') {
     return { action: 'wait', reason: 'reconcile' }
   }
-  if (
-    context.fact !== 'included_failure' &&
-    (context.fact !== 'unused' || !context.sourceSequenceMatches)
-  ) {
+  if (context.fact === 'unused' && !context.sourceSequenceMatches) {
     return { action: 'wait', reason: 'reconcile' }
   }
   if (context.cancelled) return { action: 'stop', reason: 'cancelled' }

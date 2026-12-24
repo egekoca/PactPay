@@ -1,9 +1,10 @@
-import type { FastifyInstance, FastifyReply } from 'fastify'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { buildOrderView, type Viewer } from '../../adapters/view/orderView.ts'
 import type { OrderSnapshot } from '../../application/ports.ts'
 import type { Container } from '../container.ts'
 import { problem, sessionOf } from '../http.ts'
 import type { Session, SessionStore } from '../sessions.ts'
+import type { OrderRoute } from './context.ts'
 
 function viewerFor(
   session: Session | undefined,
@@ -18,20 +19,18 @@ function viewerFor(
   return undefined
 }
 
-async function readAccess(
-  container: Container,
-  session: Session | undefined,
-  orderId: string,
-): Promise<Viewer | undefined> {
-  if (!session && orderId !== container.config.demoOrderId) return undefined
-  const snapshot = await container.services.store.readSnapshot(orderId)
-  return snapshot ? viewerFor(session, snapshot.order, container.config.demoOrderId) : undefined
-}
-
 async function loadView(container: Container, orderId: string, viewer: Viewer) {
   const snapshot = await container.services.store.readSnapshot(orderId)
-  if (!snapshot) return undefined
-  return buildOrderView(snapshot, viewer, container.config.stellar)
+  return snapshot && buildOrderView(snapshot, viewer, container.config.stellar)
+}
+
+// An order that does not exist answers like one the session may not see, so ids cannot be probed.
+async function openOrder(container: Container, session: Session | undefined, orderId: string) {
+  const { demoOrderId, stellar } = container.config
+  if (!session && orderId !== demoOrderId) return undefined
+  const snapshot = await container.services.store.readSnapshot(orderId)
+  const viewer = snapshot && viewerFor(session, snapshot.order, demoOrderId)
+  return viewer && { viewer, view: buildOrderView(snapshot, viewer, stellar) }
 }
 
 export function registerReadRoutes(
@@ -39,33 +38,33 @@ export function registerReadRoutes(
   container: Container,
   sessions: SessionStore,
 ): void {
-  app.get('/v1/orders/:id', async (request, reply) => {
-    const { id } = request.params as { id: string }
-    const viewer = await readAccess(container, sessionOf(request, sessions), id)
-    if (!viewer) return problem(reply, 403, 'forbidden', 'no session for this order')
-    const view = await loadView(container, id, viewer)
-    if (!view) return problem(reply, 404, 'not_found', 'order does not exist')
-    reply.header('ETag', `"${view.version}"`)
-    return reply.send(view)
+  const open = (request: FastifyRequest<OrderRoute>) =>
+    openOrder(container, sessionOf(request, sessions), request.params.id)
+  const refuseAccess = (reply: FastifyReply) =>
+    problem(reply, 403, 'forbidden', 'no session for this order')
+
+  app.get<OrderRoute>('/v1/orders/:id', async (request, reply) => {
+    const opened = await open(request)
+    if (!opened) return refuseAccess(reply)
+    reply.header('ETag', `"${opened.view.version}"`)
+    return reply.send(opened.view)
   })
 
-  app.get('/v1/orders/:id/receipt', async (request, reply) => {
-    const { id } = request.params as { id: string }
-    const viewer = await readAccess(container, sessionOf(request, sessions), id)
-    if (!viewer) return problem(reply, 403, 'forbidden', 'no session for this order')
-    const view = await loadView(container, id, viewer)
-    if (!view) return problem(reply, 404, 'not_found', 'order does not exist')
+  app.get<OrderRoute>('/v1/orders/:id/receipt', async (request, reply) => {
+    const opened = await open(request)
+    if (!opened) return refuseAccess(reply)
+    const { receipt } = opened.view
     // A receipt exists only after a verified credit, never because a submission was accepted.
-    if (!view.receipt) return problem(reply, 409, 'not_settled', 'no verified settlement yet')
-    return reply.send(view.receipt)
+    if (!receipt) return problem(reply, 409, 'not_settled', 'no verified settlement yet')
+    return reply.send(receipt)
   })
 
-  app.get('/v1/orders/:id/events', async (request, reply) => {
-    const { id } = request.params as { id: string }
-    const viewer = await readAccess(container, sessionOf(request, sessions), id)
-    if (!viewer) return problem(reply, 403, 'forbidden', 'no session for this order')
+  app.get<OrderRoute>('/v1/orders/:id/events', async (request, reply) => {
+    const opened = await open(request)
+    if (!opened) return refuseAccess(reply)
     const since = Number(request.headers['last-event-id'] ?? 0)
-    return streamOrder(reply, container, id, viewer, Number.isFinite(since) ? since : 0)
+    const lastSeenVersion = Number.isFinite(since) ? since : 0
+    return streamOrder(reply, container, request.params.id, opened.viewer, lastSeenVersion)
   })
 }
 

@@ -5,17 +5,16 @@ export type StellarConfig = Readonly<{
   network: StellarNetwork
   networkPassphrase: string
   horizonUrl: string
-  explorerBase: string
   baseFeeStroops: string
   channelAddress: string
   channelSecret: string
 }>
 
-const horizonByNetwork: Readonly<Record<string, string>> = {
+const horizonByNetwork: Readonly<Partial<Record<StellarNetwork, string>>> = {
   TESTNET: 'https://horizon-testnet.stellar.org',
   PUBLIC: 'https://horizon.stellar.org',
 }
-const explorerByNetwork: Readonly<Record<string, string>> = {
+const explorerByNetwork: Readonly<Partial<Record<StellarNetwork, string>>> = {
   TESTNET: 'https://stellar.expert/explorer/testnet/tx',
   PUBLIC: 'https://stellar.expert/explorer/public/tx',
 }

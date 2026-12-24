@@ -1,6 +1,5 @@
 import { logLine } from '../adapters/system/log.ts'
-import type { PublishReport } from '../application/publish.ts'
-import { publishStep, reconcile } from '../application/publish.ts'
+import { type PublishReport, publishStep, reconcile } from '../application/publish.ts'
 import type { Container } from './container.ts'
 
 export type Worker = Readonly<{ stop: () => void; tick: () => Promise<void> }>
@@ -20,7 +19,7 @@ async function runOnce(container: Container, write: (line: string) => void): Pro
   if (!report) return
   write(describe(report))
   // An unresolved submission is re-read rather than retried, so no second charge can start.
-  if (report.stage === 'UNKNOWN') await reconcile(container.services, report.attemptId)
+  if (report.stage === 'UNKNOWN') await reconcile(container.services, report.orderId)
 }
 
 export function startWorker(
@@ -35,7 +34,12 @@ export function startWorker(
     try {
       await runOnce(container, write)
     } catch (error) {
-      write(logLine('error', { event: 'publish', reason: (error as Error).name }))
+      write(
+        logLine('error', {
+          event: 'publish',
+          reason: error instanceof Error ? error.name : 'unknown',
+        }),
+      )
     } finally {
       running = false
     }

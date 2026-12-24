@@ -1,51 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { submitApproval } from '../../src/application/approvals.ts'
 import { openAttempt } from '../../src/application/attempt.ts'
-import { createOrder } from '../../src/application/createOrder.ts'
-import { bindAddress, redeemInvite } from '../../src/application/membership.ts'
 import { publishStep } from '../../src/application/publish.ts'
 import { offerRefund, submitRefund } from '../../src/application/refunds.ts'
 import { releaseOrder } from '../../src/application/release.ts'
 import { buildRefund } from '../../src/domain/refund.ts'
+import { createBooking, joinBooking, signPlan } from '../support/booking.ts'
 import { createHarness, type Harness } from '../support/harness.ts'
 
-const people = [
-  { id: 'ege', displayName: 'Ege' },
-  { id: 'emir', displayName: 'Emir' },
-  { id: 'deniz', displayName: 'Deniz' },
-]
-
 async function settleOrder(harness: Harness, bookingRef: string) {
-  const created = await createOrder(harness.services, {
-    merchantId: harness.merchantId,
-    bookingRef,
-    terms: harness.terms,
-    participants: people,
-    primaryHoldSeconds: 600,
-    backupHoldSeconds: 600,
-  })
-  if (!created.ok) throw new Error('order refused')
-  for (const invite of created.value.invites) {
-    const member = await redeemInvite(harness.services, invite.code)
-    if (!member.ok) throw new Error('invite refused')
-    const keypair = harness.wallets[invite.participantId]
-    if (!keypair) throw new Error('missing wallet')
-    await bindAddress(harness.services, member.value, keypair.publicKey())
-  }
-  const orderId = created.value.orderId
+  const orderId = await joinBooking(harness, bookingRef)
   await openAttempt(harness.services, { orderId, merchantId: harness.merchantId })
-  const snapshot = await harness.services.store.readSnapshot(orderId)
-  const plan = snapshot?.plans.find((entry) => entry.variant === 'A')
-  if (!plan) throw new Error('no plan')
-  for (const participantId of ['ege', 'emir', 'deniz']) {
-    await submitApproval(harness.services, {
-      orderId,
-      participantId,
-      variant: 'A',
-      signedXdr: harness.signAs(participantId, plan.unsignedXdr),
-    })
-  }
+  await signPlan(harness, orderId, 'A', ['ege', 'emir', 'deniz'])
   await releaseOrder(harness.services, { orderId, merchantId: harness.merchantId, variant: 'A' })
   const report = await publishStep(harness.services)
   assert.equal(report?.stage, 'SETTLED')
@@ -107,16 +73,8 @@ test('A refund returns the settled plan total to its actual payers', () => {
 test('An unsettled order cannot be refunded', async (t) => {
   const harness = await createHarness()
   t.after(() => harness.close())
-  const created = await createOrder(harness.services, {
-    merchantId: harness.merchantId,
-    bookingRef: 'RF-OPEN',
-    terms: harness.terms,
-    participants: people,
-    primaryHoldSeconds: 600,
-    backupHoldSeconds: 600,
-  })
-  if (!created.ok) throw new Error('order refused')
-  const refused = await offerRefund(harness.services, created.value.orderId, harness.merchantId)
+  const { orderId } = await createBooking(harness, 'RF-OPEN')
+  const refused = await offerRefund(harness.services, orderId, harness.merchantId)
   assert.equal(refused.ok, false)
   if (!refused.ok) assert.equal(refused.error, 'invalid_state')
 })

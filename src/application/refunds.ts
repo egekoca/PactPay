@@ -1,35 +1,38 @@
+import type { AssetRef } from '../domain/asset.ts'
 import { buildRefund } from '../domain/refund.ts'
-import type { OrderSnapshot, Services } from './ports.ts'
+import type { OrderSnapshot, RefundBuild, Services } from './ports.ts'
 import { fail, type Outcome, succeed } from './result.ts'
+import { addressBook } from './snapshot.ts'
 
 export type RefundOffer = Readonly<{ bodyHash: string; unsignedXdr: string; total: string }>
 export type RefundResult = Readonly<{ state: string; transactionHash: string | undefined }>
 
 const refundHoldSeconds = 600
 
-function payouts(snapshot: OrderSnapshot) {
-  const plan = buildRefund(snapshot.order.terms, snapshot.settlement?.variant)
-  if (!plan.ok) return plan
-  const addressed = plan.plan.legs.map((leg) => {
-    const participant = snapshot.participants.find((entry) => entry.participantId === leg.payerId)
-    return { destination: participant?.address ?? '', amount: leg.amount }
-  })
-  if (addressed.some((entry) => entry.destination === '')) {
-    return { ok: false as const, reason: 'no_payers' as const }
+type Payouts = RefundBuild['payouts']
+
+function payoutsFor(snapshot: OrderSnapshot): Outcome<Payouts> {
+  const refund = buildRefund(snapshot.order.terms, snapshot.settlement?.variant)
+  if (!refund.ok) return fail('invalid_state', refund.reason)
+  const addresses = addressBook(snapshot)
+  const payouts: Payouts[number][] = []
+  for (const leg of refund.plan.legs) {
+    const destination = addresses[leg.payerId]
+    if (!destination) return fail('invalid_state', 'no_payers')
+    payouts.push({ destination, amount: leg.amount })
   }
-  return { ok: true as const, plan: plan.plan, addressed }
+  return succeed(payouts)
 }
 
 async function unreachablePayer(
   services: Services,
-  snapshot: OrderSnapshot,
-  addressed: readonly Readonly<{ destination: string; amount: string }>[],
+  asset: AssetRef,
+  payouts: Payouts,
 ): Promise<string | undefined> {
-  const asset = snapshot.order.terms.targetAsset
-  for (const payout of addressed) {
-    const open = await services.ledger.canReceive(payout.destination, asset)
+  for (const { destination } of payouts) {
     // Someone who paid by conversion may hold no trustline for the asset being returned.
-    if (!open) return `${payout.destination} cannot receive ${asset.code}`
+    if (!(await services.ledger.canReceive(destination, asset)))
+      return `${destination} cannot receive ${asset.code}`
   }
   return undefined
 }
@@ -47,9 +50,10 @@ export async function offerRefund(
   if (existing && existing.state !== 'REQUESTED' && existing.state !== 'FAILED') {
     return fail('conflict', `a refund is already ${existing.state}`)
   }
-  const built = payouts(snapshot)
-  if (!built.ok) return fail('invalid_state', built.reason)
-  const blocked = await unreachablePayer(services, snapshot, built.addressed)
+  const payouts = payoutsFor(snapshot)
+  if (!payouts.ok) return payouts
+  const { targetAsset } = snapshot.order.terms
+  const blocked = await unreachablePayer(services, targetAsset, payouts.value)
   if (blocked) return fail('not_ready', blocked)
   const status = await services.ledger.status(
     snapshot.attempt?.channel ?? services.ledger.channelAddress,
@@ -57,8 +61,8 @@ export async function offerRefund(
   // A refund is a new authorized transaction the merchant signs. It is never automatic.
   const offer = await services.ledger.buildRefund({
     merchant: snapshot.order.terms.destination,
-    asset: snapshot.order.terms.targetAsset,
-    payouts: built.addressed,
+    asset: targetAsset,
+    payouts: payouts.value,
     memo: `refund/${snapshot.order.bookingRef}`,
     validSeconds: status.ledgerTimeSeconds + refundHoldSeconds,
   })

@@ -1,12 +1,23 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { submitApproval } from '../../application/approvals.ts'
 import { bindAddress, redeemInvite } from '../../application/membership.ts'
+import { planRecordOf } from '../../application/snapshot.ts'
 import { approvalSchema, joinOrderSchema, redeemInviteSchema } from '../../contracts/order.ts'
+import { payerShare } from '../../domain/terms.ts'
 import type { Container } from '../container.ts'
-import { problem, sessionOf, setSessionCookie, statusFor, versionMismatch } from '../http.ts'
+import {
+  problem,
+  refuse,
+  refuseStaleVersion,
+  sessionOf,
+  setSessionCookie,
+  versionMismatch,
+} from '../http.ts'
 import type { SessionStore } from '../sessions.ts'
+import type { OrderRoute, RouteContext } from './context.ts'
 
-type Context = Readonly<{ container: Container; sessions: SessionStore }>
+type PlanBodyRoute = { Params: { id: string; variant: string } }
+type ApprovalRoute = { Params: { hash: string } }
 type Member = Readonly<{ orderId: string; participantId: string }>
 
 function memberOf(request: FastifyRequest, sessions: SessionStore): Member | undefined {
@@ -15,18 +26,22 @@ function memberOf(request: FastifyRequest, sessions: SessionStore): Member | und
   return { orderId: session.orderId, participantId: session.participantId }
 }
 
-async function postRedeem(context: Context, request: FastifyRequest, reply: FastifyReply) {
+async function postRedeem(context: RouteContext, request: FastifyRequest, reply: FastifyReply) {
   const parsed = redeemInviteSchema.safeParse(request.body)
   if (!parsed.success) return problem(reply, 422, 'invalid_body', parsed.error.message)
   const result = await redeemInvite(context.container.services, parsed.data.code)
-  if (!result.ok) return problem(reply, statusFor(result.error), result.error, result.detail)
+  if (!result.ok) return refuse(reply, result)
   const token = context.sessions.open({ role: 'participant', ...result.value })
   setSessionCookie(request, reply, token, context.container.config.stellar.network === 'PUBLIC')
   return reply.send(result.value)
 }
 
-async function postAddress(context: Context, request: FastifyRequest, reply: FastifyReply) {
-  const { id } = request.params as { id: string }
+async function postAddress(
+  context: RouteContext,
+  request: FastifyRequest<OrderRoute>,
+  reply: FastifyReply,
+) {
+  const { id } = request.params
   const member = memberOf(request, context.sessions)
   if (!member || member.orderId !== id) {
     return problem(reply, 403, 'forbidden', 'this session cannot act in this order')
@@ -34,12 +49,16 @@ async function postAddress(context: Context, request: FastifyRequest, reply: Fas
   const parsed = joinOrderSchema.safeParse(request.body)
   if (!parsed.success) return problem(reply, 422, 'invalid_body', parsed.error.message)
   const result = await bindAddress(context.container.services, member, parsed.data.address)
-  if (!result.ok) return problem(reply, statusFor(result.error), result.error, result.detail)
+  if (!result.ok) return refuse(reply, result)
   return reply.send(result.value)
 }
 
-async function getPlanBody(context: Context, request: FastifyRequest, reply: FastifyReply) {
-  const { id, variant } = request.params as { id: string; variant: string }
+async function getPlanBody(
+  context: RouteContext,
+  request: FastifyRequest<PlanBodyRoute>,
+  reply: FastifyReply,
+) {
+  const { id, variant } = request.params
   const member = memberOf(request, context.sessions)
   if (!member || member.orderId !== id) {
     return problem(reply, 403, 'forbidden', 'this session cannot act in this order')
@@ -48,9 +67,9 @@ async function getPlanBody(context: Context, request: FastifyRequest, reply: Fas
     return problem(reply, 404, 'not_found', 'unknown plan variant')
   }
   const snapshot = await context.container.services.store.readSnapshot(id)
-  const plan = snapshot?.plans.find((entry) => entry.variant === variant)
+  const plan = snapshot && planRecordOf(snapshot, variant)
   if (!plan) return problem(reply, 404, 'not_found', 'no body for this plan')
-  const leg = plan.legs.find((entry) => entry.payerId === member.participantId)
+  const leg = payerShare(plan, member.participantId)
   if (!leg) return problem(reply, 403, 'forbidden', 'this plan has no share for you')
   return reply.send({
     variant,
@@ -63,8 +82,12 @@ async function getPlanBody(context: Context, request: FastifyRequest, reply: Fas
   })
 }
 
-async function postApproval(context: Context, request: FastifyRequest, reply: FastifyReply) {
-  const { hash } = request.params as { hash: string }
+async function postApproval(
+  context: RouteContext,
+  request: FastifyRequest<ApprovalRoute>,
+  reply: FastifyReply,
+) {
+  const { hash } = request.params
   const member = memberOf(request, context.sessions)
   if (!member) return problem(reply, 403, 'forbidden', 'participant only')
   const parsed = approvalSchema.safeParse(request.body)
@@ -74,9 +97,9 @@ async function postApproval(context: Context, request: FastifyRequest, reply: Fa
   }
   const snapshot = await context.container.services.store.readSnapshot(member.orderId)
   if (snapshot && versionMismatch(request, snapshot.order.version)) {
-    return problem(reply, 412, 'stale_version', 'reload the order and try again')
+    return refuseStaleVersion(reply)
   }
-  const plan = snapshot?.plans.find((entry) => entry.variant === parsed.data.variant)
+  const plan = snapshot && planRecordOf(snapshot, parsed.data.variant)
   // The path hash and the body the server froze must agree before any signature is examined.
   if (!plan || plan.bodyHash !== hash) {
     return problem(reply, 409, 'stale_plan', 'this plan body is no longer current')
@@ -86,7 +109,7 @@ async function postApproval(context: Context, request: FastifyRequest, reply: Fa
     variant: parsed.data.variant,
     signedXdr: parsed.data.signedXdr,
   })
-  if (!result.ok) return problem(reply, statusFor(result.error), result.error, result.detail)
+  if (!result.ok) return refuse(reply, result)
   return reply.status(201).send(result.value)
 }
 
@@ -95,9 +118,15 @@ export function registerParticipantRoutes(
   container: Container,
   sessions: SessionStore,
 ): void {
-  const context: Context = { container, sessions }
+  const context: RouteContext = { container, sessions }
   app.post('/v1/invites/redeem', (request, reply) => postRedeem(context, request, reply))
-  app.post('/v1/orders/:id/participants', (request, reply) => postAddress(context, request, reply))
-  app.get('/v1/orders/:id/plans/:variant', (request, reply) => getPlanBody(context, request, reply))
-  app.post('/v1/plans/:hash/approvals', (request, reply) => postApproval(context, request, reply))
+  app.post<OrderRoute>('/v1/orders/:id/participants', (request, reply) =>
+    postAddress(context, request, reply),
+  )
+  app.get<PlanBodyRoute>('/v1/orders/:id/plans/:variant', (request, reply) =>
+    getPlanBody(context, request, reply),
+  )
+  app.post<ApprovalRoute>('/v1/plans/:hash/approvals', (request, reply) =>
+    postApproval(context, request, reply),
+  )
 }

@@ -38,7 +38,6 @@ export function readConfig(env: Readonly<Record<string, string | undefined>>): A
       network,
       networkPassphrase: passphraseFor(network, env.PACTPAY_NETWORK_PASSPHRASE ?? 'Local Lab'),
       horizonUrl,
-      explorerBase: '',
       baseFeeStroops: env.PACTPAY_BASE_FEE ?? '10000',
       channelAddress: channel.address,
       channelSecret: channel.secret,
@@ -55,7 +54,7 @@ export function readConfig(env: Readonly<Record<string, string | undefined>>): A
     quoteToleranceBps: Number(env.PACTPAY_QUOTE_TOLERANCE_BPS ?? 300),
     // Without a shared secret every instance signs cookies with its own random key, which is fine
     // for one process and breaks the moment a second instance answers the next request.
-    sessionSecret: env.PACTPAY_SESSION_SECRET,
+    sessionSecret: env.PACTPAY_SESSION_SECRET || undefined,
     // One settled order is readable without a session so a visitor can see real screens and a
     // real receipt. Observers never receive an invite code, a plan body or a signature.
     demoOrderId: env.PACTPAY_DEMO_ORDER_ID,

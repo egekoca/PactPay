@@ -4,7 +4,7 @@ import { memorySql, type Sql } from '../../src/adapters/store/sql.ts'
 import { createStore } from '../../src/adapters/store/store.ts'
 import { systemIds } from '../../src/adapters/system/ids.ts'
 import type { Services } from '../../src/application/ports.ts'
-import type { OrderTerms, PlanVariant } from '../../src/domain/terms.ts'
+import type { OrderTerms } from '../../src/domain/terms.ts'
 import { createFakeNetwork, type FakeNetwork } from './fakeNetwork.ts'
 
 export type Harness = Readonly<{
@@ -50,7 +50,7 @@ export async function createHarness(): Promise<Harness> {
     ],
   }
   const services: Services = {
-    policy: { quoteToleranceBps: 300, quoteHoldSeconds: 120 },
+    policy: { quoteToleranceBps: 300 },
     clock: { nowSeconds: () => network.nowSeconds() },
     ids: systemIds,
     ledger: network.ledger,
@@ -74,17 +74,4 @@ export async function createHarness(): Promise<Harness> {
     },
     close: () => sql.close(),
   }
-}
-
-export function participantsOf(terms: OrderTerms): readonly string[] {
-  return [...new Set(terms.plans.flatMap((plan) => plan.legs.map((leg) => leg.payerId)))]
-}
-
-export function planXdr(
-  plans: readonly Readonly<{ variant: PlanVariant; unsignedXdr: string }>[],
-  variant: PlanVariant,
-): string {
-  const found = plans.find((plan) => plan.variant === variant)
-  if (!found) throw new Error(`plan ${variant} is missing`)
-  return found.unsignedXdr
 }

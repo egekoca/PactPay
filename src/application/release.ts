@@ -3,6 +3,7 @@ import type { PlanVariant } from '../domain/terms.ts'
 import { assembleContext } from './facts.ts'
 import type { Services } from './ports.ts'
 import { fail, type Outcome, succeed } from './result.ts'
+import { planRecordOf } from './snapshot.ts'
 
 export type ReleaseCommand = Readonly<{
   orderId: string
@@ -21,7 +22,7 @@ export async function releaseOrder(
   if (snapshot.order.merchantId !== command.merchantId) return fail('forbidden', 'not the merchant')
   const context = await assembleContext(services, snapshot)
   if (!context) return fail('invalid_state', 'attempt has no context')
-  const backup = snapshot.plans.find((plan) => plan.variant === 'B')
+  const backup = planRecordOf(snapshot, 'B')
   const confirmed =
     command.variant === 'B' &&
     backup !== undefined &&

@@ -11,6 +11,7 @@ import type {
   SettlementRecord,
   Store,
 } from '../../application/ports.ts'
+import { attemptStageSchema } from '../../contracts/view.ts'
 import { parseUnits } from '../../domain/amount.ts'
 import { isNativeAsset } from '../../domain/asset.ts'
 import { type AttemptStage, attemptMoveAllowed } from '../../domain/lifecycle.ts'
@@ -88,7 +89,7 @@ async function loadSnapshot(sql: Sql, orderId: string): Promise<OrderSnapshot | 
   }
 }
 
-const bump = (tx: Sql, orderId: string) =>
+const raiseVersion = (tx: Sql, orderId: string) =>
   tx.query('UPDATE orders SET version=version+1 WHERE id=$1', [orderId])
 
 async function findOrder(
@@ -142,7 +143,7 @@ export function createStore(sql: Sql): Store {
           'UPDATE participants SET address=$3 WHERE order_id=$1 AND participant_id=$2',
           [orderId, participantId, address],
         )
-        await bump(tx, orderId)
+        await raiseVersion(tx, orderId)
       }),
     expireLapsedAttempts: (channel, ledgerTimeSeconds) =>
       expireLapsed(sql, channel, ledgerTimeSeconds),
@@ -207,7 +208,7 @@ async function storeAttempt(
   try {
     return await sql.transaction(async (tx) => {
       await insertAttempt(tx, attempt, plans)
-      await bump(tx, attempt.orderId)
+      await raiseVersion(tx, attempt.orderId)
       return 'opened' as const
     })
   } catch (error) {
@@ -261,30 +262,26 @@ async function storeApproval(sql: Sql, approval: ApprovalRecord): Promise<'store
   }
 }
 
-async function writeApproval(sql: Sql, approval: ApprovalRecord): Promise<'stored' | 'duplicate'> {
-  {
-    const written = await sql.query(
-      `INSERT INTO approvals VALUES ($1,$2,$3,$4,$5,$6,now())
-       ON CONFLICT (attempt_id,variant,participant_id) DO NOTHING RETURNING participant_id`,
-      [
-        approval.attemptId,
-        approval.variant,
-        approval.bodyHash,
-        approval.participantId,
-        approval.signerAddress,
-        Buffer.from(approval.signatureBase64, 'utf8'),
-      ],
-    )
-    if (written.rows.length !== 1) return 'duplicate'
-    // A new signature changes what every member of the room should see, so the order version
-    // moves with it. Readers compare that version, and a version that stood still served a
-    // cached room with a stale signature list.
-    await sql.query(
-      'UPDATE orders SET version=version+1 WHERE id=(SELECT order_id FROM attempts WHERE id=$1)',
-      [approval.attemptId],
-    )
-    return 'stored'
-  }
+async function writeApproval(tx: Sql, approval: ApprovalRecord): Promise<'stored' | 'duplicate'> {
+  const written = await tx.query(
+    `INSERT INTO approvals VALUES ($1,$2,$3,$4,$5,$6,now())
+     ON CONFLICT (attempt_id,variant,participant_id) DO NOTHING RETURNING participant_id`,
+    [
+      approval.attemptId,
+      approval.variant,
+      approval.bodyHash,
+      approval.participantId,
+      approval.signerAddress,
+      Buffer.from(approval.signatureBase64, 'utf8'),
+    ],
+  )
+  if (written.rows.length !== 1) return 'duplicate'
+  // Readers compare the order version, so a signature that left it unchanged would stay invisible.
+  await tx.query(
+    'UPDATE orders SET version=version+1 WHERE id=(SELECT order_id FROM attempts WHERE id=$1)',
+    [approval.attemptId],
+  )
+  return 'stored'
 }
 
 async function queuePublish(
@@ -337,24 +334,11 @@ async function claimJob(sql: Sql, orderId: string | undefined): Promise<PublishJ
   return row ? toPublishJob(row) : undefined
 }
 
-function readStage(value: unknown): AttemptStage | undefined {
-  const stages: readonly AttemptStage[] = [
-    'COLLECTING',
-    'SIGNING',
-    'SUBMITTED',
-    'UNKNOWN',
-    'SETTLED',
-    'FAILED',
-    'EXPIRED',
-    'VOID',
-  ]
-  return stages.find((stage) => stage === value)
-}
-
 async function moveStage(sql: Sql, attemptId: string, stage: AttemptStage): Promise<void> {
   const found = await sql.query('SELECT stage FROM attempts WHERE id=$1', [attemptId])
-  const from = readStage(found.rows[0]?.stage)
-  if (!from) return
+  const row = found.rows[0]
+  if (!row) return
+  const from = attemptStageSchema.parse(row.stage)
   // The allowed move table lives in the domain so a worker cannot invent a transition.
   if (!attemptMoveAllowed(from, stage)) return
   await sql.query('UPDATE attempts SET stage=$2 WHERE id=$1 AND stage=$3', [attemptId, stage, from])

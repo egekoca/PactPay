@@ -1,9 +1,10 @@
 import { attemptHoldsChannel } from '../domain/lifecycle.ts'
-import { planPayers } from '../domain/terms.ts'
+import { type OrderTerms, planPayers } from '../domain/terms.ts'
 import { buildWindows, windowsDisjoint } from '../domain/windows.ts'
 import type { AttemptRecord, OrderSnapshot, PlanRecord, Services } from './ports.ts'
 import { readPlanQuote } from './quotes.ts'
 import { fail, type Outcome, succeed } from './result.ts'
+import { type AddressBook, addressBook } from './snapshot.ts'
 
 export type OpenAttemptCommand = Readonly<{
   orderId: string
@@ -12,20 +13,11 @@ export type OpenAttemptCommand = Readonly<{
 }>
 export type OpenedAttempt = Readonly<{ attemptId: string; revision: number; sequence: string }>
 
-function addressBook(
-  snapshot: OrderSnapshot,
-): Readonly<Record<string, string>> | Readonly<{ missing: string }> {
-  const required = new Set(snapshot.order.terms.plans.flatMap((plan) => [...planPayers(plan)]))
-  const book: Record<string, string> = {}
-  for (const participantId of required) {
-    const participant = snapshot.participants.find((entry) => entry.participantId === participantId)
-    if (!participant?.address) return { missing: participantId }
-    book[participantId] = participant.address
-  }
-  return book
+function payerWithoutAddress(terms: OrderTerms, addresses: AddressBook): string | undefined {
+  return terms.plans.flatMap(planPayers).find((payerId) => !Object.hasOwn(addresses, payerId))
 }
 
-type QuoteBook = Readonly<Record<string, Readonly<Record<string, string>>>>
+type QuoteBook = Readonly<Record<string, PlanRecord['references']>>
 type QuoteOutcome =
   Readonly<{ ok: true; references: QuoteBook }> | Readonly<{ ok: false; detail: string }>
 
@@ -33,11 +25,11 @@ type QuoteOutcome =
 async function readQuotes(
   services: Services,
   snapshot: OrderSnapshot,
-  book: Readonly<Record<string, string>>,
+  addresses: AddressBook,
 ): Promise<QuoteOutcome> {
-  const references: Record<string, Readonly<Record<string, string>>> = {}
+  const references: Record<string, PlanRecord['references']> = {}
   for (const plan of snapshot.order.terms.plans) {
-    const reading = await readPlanQuote(services, snapshot.order.terms, plan, book)
+    const reading = await readPlanQuote(services, snapshot.order.terms, plan, addresses)
     if (!reading.ok) return { ok: false, detail: `plan ${plan.variant} quote ${reading.detail}` }
     references[plan.variant] = Object.fromEntries(
       reading.legs.flatMap((leg) =>
@@ -77,8 +69,9 @@ export async function openAttempt(
   if (!snapshot) return fail('not_found', 'order does not exist')
   if (snapshot.order.merchantId !== command.merchantId) return fail('forbidden', 'not the merchant')
   if (snapshot.order.status !== 'OPEN') return fail('invalid_state', 'order is closed')
-  const book = addressBook(snapshot)
-  if ('missing' in book) return fail('not_ready', `participant ${book.missing} has no address`)
+  const addresses = addressBook(snapshot)
+  const absentee = payerWithoutAddress(snapshot.order.terms, addresses)
+  if (absentee) return fail('not_ready', `participant ${absentee} has no address`)
 
   const reserved = await reserveChannel(services, snapshot, command.isolatedChannel === true)
   if (!reserved.ok) return reserved
@@ -89,12 +82,12 @@ export async function openAttempt(
     snapshot.order.backupHoldSeconds,
   )
   if (!windowsDisjoint(windows)) return fail('invalid_terms', 'plan windows overlap')
-  const quoted = await readQuotes(services, snapshot, book)
+  const quoted = await readQuotes(services, snapshot, addresses)
   if (!quoted.ok) return fail('invalid_terms', quoted.detail)
   const revision = (snapshot.attempt?.revision ?? 0) + 1
   const built = await services.ledger.buildPlans({
     terms: snapshot.order.terms,
-    addresses: book,
+    addresses,
     channel,
     sequence,
     windows,

@@ -1,7 +1,6 @@
-import { parseUnits } from './amount.ts'
+import { parseUnits, sumUnits } from './amount.ts'
 import type { AssetRef } from './asset.ts'
-import type { OrderTerms, PlanVariant } from './terms.ts'
-import { planOf } from './terms.ts'
+import { type OrderTerms, type PlanVariant, planOf } from './terms.ts'
 
 export type RefundLeg = Readonly<{ payerId: string; amount: string }>
 export type RefundPlan = Readonly<{
@@ -25,7 +24,7 @@ export function buildRefund(
   if (!plan) return { ok: false, reason: 'unknown_plan' }
   if (plan.legs.length === 0) return { ok: false, reason: 'no_payers' }
   const legs = plan.legs.map((leg) => ({ payerId: leg.payerId, amount: leg.targetAmount }))
-  const totalUnits = legs.reduce((sum, leg) => sum + parseUnits(leg.amount), 0n)
+  const totalUnits = sumUnits(legs.map((leg) => leg.amount))
   if (totalUnits !== parseUnits(terms.targetTotalAmount)) {
     return { ok: false, reason: 'wrong_total' }
   }

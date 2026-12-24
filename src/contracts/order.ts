@@ -33,6 +33,7 @@ export const createOrderSchema = z.object({
   backupHoldSeconds: z.number().int().min(60).max(86_400),
 })
 
+export const merchantKeySchema = z.object({ key: z.string() })
 export const redeemInviteSchema = z.object({ code: z.string().min(16).max(128) })
 export const joinOrderSchema = z.object({ address: accountIdSchema })
 export const releaseOrderSchema = z.object({
@@ -49,6 +50,23 @@ export const approvalSchema = z.object({
 })
 export const refundSchema = z.object({ signedXdr: z.string().min(1).max(32_768) })
 
+export const createdOrderSchema = z.object({
+  orderId: z.string(),
+  invites: z.array(z.object({ participantId: participantIdSchema, code: z.string() })),
+  // Present for an open Testnet merchant, who funds the order's own fee channel.
+  channel: accountIdSchema.optional(),
+})
+export const membershipSchema = z.object({
+  orderId: z.string(),
+  participantId: participantIdSchema,
+})
+export const planBodySchema = z.object({
+  variant: planVariantSchema,
+  bodyHash: z.string(),
+  unsignedXdr: z.string(),
+  networkPassphrase: z.string(),
+})
+export const demoOrderSchema = z.object({ orderId: z.string().nullable() })
+
 export type CreateOrderInput = z.infer<typeof createOrderSchema>
-export type ApprovalInput = z.infer<typeof approvalSchema>
-export type ReleaseOrderInput = z.infer<typeof releaseOrderSchema>
+export type PlanVariant = z.infer<typeof planVariantSchema>

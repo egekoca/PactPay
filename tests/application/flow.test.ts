@@ -2,70 +2,24 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { submitApproval } from '../../src/application/approvals.ts'
 import { openAttempt } from '../../src/application/attempt.ts'
-import { createOrder } from '../../src/application/createOrder.ts'
 import { bindAddress, redeemInvite } from '../../src/application/membership.ts'
 import type { OrderSnapshot } from '../../src/application/ports.ts'
 import { publishStep, reconcile } from '../../src/application/publish.ts'
 import { releaseOrder } from '../../src/application/release.ts'
-import type { PlanVariant } from '../../src/domain/terms.ts'
+import { createBooking, joinBooking, signPlan } from '../support/booking.ts'
 import { createHarness, type Harness } from '../support/harness.ts'
 
-const people = [
-  { id: 'ege', displayName: 'Ege' },
-  { id: 'emir', displayName: 'Emir' },
-  { id: 'deniz', displayName: 'Deniz' },
-]
-
 async function openOrder(harness: Harness, bookingRef: string) {
-  const created = await createOrder(harness.services, {
-    merchantId: harness.merchantId,
-    bookingRef,
-    terms: harness.terms,
-    participants: people,
-    primaryHoldSeconds: 600,
-    backupHoldSeconds: 600,
-  })
-  assert.equal(created.ok, true)
-  if (!created.ok) throw new Error('order not created')
-  for (const invite of created.value.invites) {
-    const member = await redeemInvite(harness.services, invite.code)
-    assert.equal(member.ok, true)
-    if (!member.ok) throw new Error('invite refused')
-    const keypair = harness.wallets[invite.participantId]
-    if (!keypair) throw new Error('missing wallet')
-    const bound = await bindAddress(harness.services, member.value, keypair.publicKey())
-    assert.equal(bound.ok, true)
-  }
-  const attempt = await openAttempt(harness.services, {
-    orderId: created.value.orderId,
-    merchantId: harness.merchantId,
-  })
+  const orderId = await joinBooking(harness, bookingRef)
+  const attempt = await openAttempt(harness.services, { orderId, merchantId: harness.merchantId })
   assert.equal(attempt.ok, true)
-  return { orderId: created.value.orderId, invites: created.value.invites }
+  return { orderId }
 }
 
 async function snapshotOf(harness: Harness, orderId: string): Promise<OrderSnapshot> {
   const snapshot = await harness.services.store.readSnapshot(orderId)
   if (!snapshot) throw new Error('order vanished')
   return snapshot
-}
-
-async function signPlan(harness: Harness, orderId: string, variant: PlanVariant, who: string[]) {
-  const snapshot = await snapshotOf(harness, orderId)
-  const plan = snapshot.plans.find((entry) => entry.variant === variant)
-  if (!plan) throw new Error(`plan ${variant} missing`)
-  const results = []
-  for (const participantId of who) {
-    results.push(
-      await submitApproval(harness.services, {
-        orderId,
-        participantId,
-        variant,
-        signedXdr: harness.signAs(participantId, plan.unsignedXdr),
-      }),
-    )
-  }
-  return { plan, results }
 }
 
 test('Three payers fund one booking and exactly one receipt is produced', async (t) => {
@@ -117,7 +71,7 @@ test('A signature collected for the main plan does not release the backup', asyn
   const harness = await createHarness()
   t.after(() => harness.close())
   const { orderId } = await openOrder(harness, 'LIS-C')
-  const { plan } = await signPlan(harness, orderId, 'A', ['ege', 'emir'])
+  const plan = await signPlan(harness, orderId, 'A', ['ege', 'emir'])
 
   const crossed = await submitApproval(harness.services, {
     orderId,
@@ -316,17 +270,8 @@ test('A merchant cannot release another merchant order', async (t) => {
 test('An invite works once and a second attempt is refused', async (t) => {
   const harness = await createHarness()
   t.after(() => harness.close())
-  const created = await createOrder(harness.services, {
-    merchantId: harness.merchantId,
-    bookingRef: 'LIS-M',
-    terms: harness.terms,
-    participants: people,
-    primaryHoldSeconds: 600,
-    backupHoldSeconds: 600,
-  })
-  assert.equal(created.ok, true)
-  if (!created.ok) return
-  const code = created.value.invites[0]?.code
+  const created = await createBooking(harness, 'LIS-M')
+  const code = created.invites[0]?.code
   if (!code) throw new Error('no invite')
   assert.equal((await redeemInvite(harness.services, code)).ok, true)
   const reused = await redeemInvite(harness.services, code)
@@ -337,20 +282,11 @@ test('An invite works once and a second attempt is refused', async (t) => {
 test('Two participants cannot register the same wallet address', async (t) => {
   const harness = await createHarness()
   t.after(() => harness.close())
-  const created = await createOrder(harness.services, {
-    merchantId: harness.merchantId,
-    bookingRef: 'LIS-N',
-    terms: harness.terms,
-    participants: people,
-    primaryHoldSeconds: 600,
-    backupHoldSeconds: 600,
-  })
-  assert.equal(created.ok, true)
-  if (!created.ok) return
+  const created = await createBooking(harness, 'LIS-N')
   const shared = harness.wallets.ege
   if (!shared) throw new Error('no wallet')
   const members = []
-  for (const invite of created.value.invites.slice(0, 2)) {
+  for (const invite of created.invites.slice(0, 2)) {
     const member = await redeemInvite(harness.services, invite.code)
     if (member.ok) members.push(member.value)
   }
@@ -366,18 +302,9 @@ test('Two participants cannot register the same wallet address', async (t) => {
 test('An attempt cannot open until every payer has an address', async (t) => {
   const harness = await createHarness()
   t.after(() => harness.close())
-  const created = await createOrder(harness.services, {
-    merchantId: harness.merchantId,
-    bookingRef: 'LIS-O',
-    terms: harness.terms,
-    participants: people,
-    primaryHoldSeconds: 600,
-    backupHoldSeconds: 600,
-  })
-  assert.equal(created.ok, true)
-  if (!created.ok) return
+  const created = await createBooking(harness, 'LIS-O')
   const refused = await openAttempt(harness.services, {
-    orderId: created.value.orderId,
+    orderId: created.orderId,
     merchantId: harness.merchantId,
   })
   assert.equal(refused.ok, false)
@@ -405,7 +332,7 @@ test('A conflicting network hash stays locked until the original payment is reco
   const harness = await createHarness()
   t.after(() => harness.close())
   const { orderId } = await openOrder(harness, 'HASH-CHECK')
-  const { plan } = await signPlan(harness, orderId, 'A', ['ege', 'emir', 'deniz'])
+  const plan = await signPlan(harness, orderId, 'A', ['ege', 'emir', 'deniz'])
   await releaseOrder(harness.services, { orderId, merchantId: harness.merchantId, variant: 'A' })
   const ledger = harness.services.ledger
   const conflicting = {
@@ -453,4 +380,25 @@ test('Conflicting credit evidence after ledger success never unlocks a second co
   assert.equal(retry.ok, false)
   assert.equal((await reconcile(harness.services, orderId))?.stage, 'SETTLED')
   assert.equal(harness.network.submissions(), 1)
+})
+
+test('A participant may be called missing without blocking the attempt', async (t) => {
+  const harness = await createHarness()
+  t.after(() => harness.close())
+  const [plan] = harness.terms.plans
+  assert.ok(plan)
+  const rename = (payerId: string) => (payerId === 'deniz' ? 'missing' : payerId)
+  const legs = plan.legs.map((leg) => ({ ...leg, payerId: rename(leg.payerId) }))
+  const wallet = harness.wallets.deniz
+  assert.ok(wallet)
+  const orderId = await joinBooking(
+    { ...harness, wallets: { ...harness.wallets, missing: wallet } },
+    'NAMED-MISSING',
+    {
+      terms: { ...harness.terms, plans: [{ variant: 'A', legs }] },
+      participants: ['ege', 'emir', 'missing'].map((id) => ({ id, displayName: id })),
+    },
+  )
+  const opened = await openAttempt(harness.services, { orderId, merchantId: harness.merchantId })
+  assert.equal(opened.ok, true)
 })

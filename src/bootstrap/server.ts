@@ -6,7 +6,7 @@ import { startWorker } from './worker.ts'
 
 const write = (line: string) => process.stdout.write(`${line}\n`)
 
-export async function buildServer() {
+async function buildServer() {
   const config = readConfig(process.env)
   const container = await createContainer(config)
   const { app } = createApp(container)
@@ -15,10 +15,10 @@ export async function buildServer() {
     worker.stop()
     await container.sql.close()
   })
-  return { app, container, config, worker }
+  return { app, config }
 }
 
-export async function main(): Promise<void> {
+async function main(): Promise<void> {
   const { app, config } = await buildServer()
   await app.listen({ port: config.port, host: '0.0.0.0' })
   write(

@@ -34,10 +34,6 @@ export function attemptHoldsChannel(stage: AttemptStage): boolean {
   return liveStages.includes(stage)
 }
 
-export function attemptResolved(stage: AttemptStage): boolean {
-  return attemptMoves[stage].length === 0
-}
-
 export function channelReleasable(stages: readonly AttemptStage[]): boolean {
   return stages.every((stage) => !attemptHoldsChannel(stage))
 }

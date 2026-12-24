@@ -7,8 +7,8 @@ export type UseCaseError =
   | 'invalid_signature'
   | 'not_ready'
   | 'ledger_unavailable'
-export type Outcome<T> =
-  Readonly<{ ok: true; value: T }> | Readonly<{ ok: false; error: UseCaseError; detail: string }>
+export type Failure = Readonly<{ ok: false; error: UseCaseError; detail: string }>
+export type Outcome<T> = Readonly<{ ok: true; value: T }> | Failure
 
 export const succeed = <T>(value: T): Outcome<T> => ({ ok: true, value })
 export const fail = <T>(error: UseCaseError, detail: string): Outcome<T> => ({

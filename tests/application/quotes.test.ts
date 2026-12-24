@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { submitApproval } from '../../src/application/approvals.ts'
 import { openAttempt } from '../../src/application/attempt.ts'
-import { createOrder } from '../../src/application/createOrder.ts'
-import { bindAddress, redeemInvite } from '../../src/application/membership.ts'
 import { releaseOrder } from '../../src/application/release.ts'
 import type { AssetRef } from '../../src/domain/asset.ts'
 import type { OrderTerms } from '../../src/domain/terms.ts'
+import { joinBooking, signPlan } from '../support/booking.ts'
 import { createHarness, type Harness } from '../support/harness.ts'
 
 const people = [
@@ -35,32 +33,17 @@ function convertingTerms(base: OrderTerms): OrderTerms {
   }
 }
 
-async function joinAll(harness: Harness, bookingRef: string) {
-  const created = await createOrder(harness.services, {
-    merchantId: harness.merchantId,
-    bookingRef,
+const joinPair = (harness: Harness, bookingRef: string) =>
+  joinBooking(harness, bookingRef, {
     terms: convertingTerms(harness.terms),
     participants: people,
-    primaryHoldSeconds: 600,
-    backupHoldSeconds: 600,
   })
-  assert.equal(created.ok, true)
-  if (!created.ok) throw new Error('order refused')
-  for (const invite of created.value.invites) {
-    const member = await redeemInvite(harness.services, invite.code)
-    if (!member.ok) throw new Error('invite refused')
-    const keypair = harness.wallets[invite.participantId]
-    if (!keypair) throw new Error('missing wallet')
-    await bindAddress(harness.services, member.value, keypair.publicKey())
-  }
-  return created.value.orderId
-}
 
 test('A conversion cap inside the live band opens an attempt', async (t) => {
   const harness = await createHarness()
   t.after(() => harness.close())
   harness.network.setQuote({ kind: 'quoted', sourceAmount: '1200' })
-  const orderId = await joinAll(harness, 'FX-OK')
+  const orderId = await joinPair(harness, 'FX-OK')
   const opened = await openAttempt(harness.services, {
     orderId,
     merchantId: harness.merchantId,
@@ -73,7 +56,7 @@ test('A cap far from the live reference is refused before any wallet sees it', a
   t.after(() => harness.close())
   // The signed cap is 1200 while the network needs 2000, far outside the three percent band.
   harness.network.setQuote({ kind: 'quoted', sourceAmount: '2000' })
-  const orderId = await joinAll(harness, 'FX-WIDE')
+  const orderId = await joinPair(harness, 'FX-WIDE')
   const refused = await openAttempt(harness.services, {
     orderId,
     merchantId: harness.merchantId,
@@ -89,7 +72,7 @@ test('No trustworthy route disables the conversion instead of signing blind', as
   const harness = await createHarness()
   t.after(() => harness.close())
   harness.network.setQuote({ kind: 'unavailable', detail: 'no route' })
-  const orderId = await joinAll(harness, 'FX-NONE')
+  const orderId = await joinPair(harness, 'FX-NONE')
   const refused = await openAttempt(harness.services, {
     orderId,
     merchantId: harness.merchantId,
@@ -102,23 +85,12 @@ test('A rate that breaks after signing stops the release with a stale quote', as
   const harness = await createHarness()
   t.after(() => harness.close())
   harness.network.setQuote({ kind: 'quoted', sourceAmount: '1200' })
-  const orderId = await joinAll(harness, 'FX-BREAK')
+  const orderId = await joinPair(harness, 'FX-BREAK')
   assert.equal(
     (await openAttempt(harness.services, { orderId, merchantId: harness.merchantId })).ok,
     true,
   )
-  const snapshot = await harness.services.store.readSnapshot(orderId)
-  const plan = snapshot?.plans.find((entry) => entry.variant === 'A')
-  if (!plan) throw new Error('no plan')
-  for (const participantId of ['ege', 'emir']) {
-    const sent = await submitApproval(harness.services, {
-      orderId,
-      participantId,
-      variant: 'A',
-      signedXdr: harness.signAs(participantId, plan.unsignedXdr),
-    })
-    assert.equal(sent.ok, true)
-  }
+  await signPlan(harness, orderId, 'A', ['ege', 'emir'])
   // Everything is signed, then the market moves past the band before publication.
   harness.network.setQuote({ kind: 'quoted', sourceAmount: '2000' })
   const refused = await releaseOrder(harness.services, {

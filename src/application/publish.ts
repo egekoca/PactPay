@@ -1,24 +1,24 @@
 import { verifySettlement } from '../domain/receipt.ts'
 import type { OrderSnapshot, PublishJob, Services } from './ports.ts'
 import { fail, type Outcome, succeed } from './result.ts'
+import { approvalsOf, planRecordOf } from './snapshot.ts'
 
 export type PublishReport = Readonly<{
+  orderId: string
   attemptId: string
   stage: 'SETTLED' | 'FAILED' | 'UNKNOWN'
   transactionHash: string | undefined
   detail: string
 }>
 
-async function envelope(
+async function prepareEnvelope(
   services: Services,
   snapshot: OrderSnapshot,
   job: PublishJob,
 ): Promise<Outcome<Readonly<{ signedXdr: string; expectedHash: string }>>> {
-  const record = snapshot.plans.find((entry) => entry.variant === job.variant)
+  const record = planRecordOf(snapshot, job.variant)
   if (!record) return fail('not_found', 'plan body is missing')
-  const signatures = snapshot.approvals
-    .filter((entry) => entry.variant === job.variant && entry.bodyHash === record.bodyHash)
-    .map((entry) => entry.signatureBase64)
+  const signatures = approvalsOf(snapshot, record).map((entry) => entry.signatureBase64)
   // The channel signs last so an incomplete payer set can never reach the network.
   const signedXdr = await services.ledger.assemble(record.unsignedXdr, signatures, job.orderId)
   const expectedHash = await services.ledger.bodyHash(record.unsignedXdr)
@@ -26,14 +26,15 @@ async function envelope(
   return succeed({ signedXdr, expectedHash })
 }
 
-async function holdForReconciliation(
+async function recordStage(
   services: Services,
-  attemptId: string,
-  transactionHash: string,
+  { orderId, attemptId }: PublishJob,
+  stage: 'FAILED' | 'UNKNOWN',
   detail: string,
+  transactionHash?: string,
 ): Promise<PublishReport> {
-  await services.store.markStage(attemptId, 'UNKNOWN')
-  return { attemptId, stage: 'UNKNOWN', transactionHash, detail }
+  await services.store.markStage(attemptId, stage)
+  return { orderId, attemptId, stage, transactionHash, detail }
 }
 
 async function closeOut(
@@ -42,38 +43,33 @@ async function closeOut(
   transactionHash: string,
   ledgerSequence: number,
 ): Promise<PublishReport> {
-  const snapshot = await services.store.readSnapshot(job.orderId)
+  const { orderId, attemptId, variant } = job
+  const snapshot = await services.store.readSnapshot(orderId)
   if (!snapshot)
-    return { attemptId: job.attemptId, stage: 'UNKNOWN', transactionHash, detail: 'order vanished' }
+    return { orderId, attemptId, stage: 'UNKNOWN', transactionHash, detail: 'order vanished' }
+  const hold = (detail: string) => recordStage(services, job, 'UNKNOWN', detail, transactionHash)
   const facts = await services.ledger.credits(transactionHash)
-  if (!facts || facts.ledgerSequence !== ledgerSequence) {
-    return holdForReconciliation(
-      services,
-      job.attemptId,
-      transactionHash,
-      'missing or conflicting ledger record',
-    )
-  }
+  if (!facts || facts.ledgerSequence !== ledgerSequence)
+    return hold('missing or conflicting ledger record')
   const check = verifySettlement(snapshot.order.terms, {
     network: services.ledger.network,
-    variant: job.variant,
+    variant,
     succeeded: facts.succeeded,
     transactionHash,
     ledgerSequence,
     credits: facts.credits,
   })
-  if (!check.ok)
-    return holdForReconciliation(services, job.attemptId, transactionHash, check.reason)
+  if (!check.ok) return hold(check.reason)
   await services.store.settle({
-    orderId: job.orderId,
-    attemptId: job.attemptId,
-    variant: job.variant,
+    orderId,
+    attemptId,
+    variant,
     transactionHash: check.transactionHash,
     ledgerSequence: check.ledgerSequence,
     creditedAmount: snapshot.order.terms.targetTotalAmount,
   })
-  services.notifier.publish(job.orderId, snapshot.order.version + 1)
-  return { attemptId: job.attemptId, stage: 'SETTLED', transactionHash, detail: 'verified credit' }
+  services.notifier.publish(orderId, snapshot.order.version + 1)
+  return { orderId, attemptId, stage: 'SETTLED', transactionHash, detail: 'verified credit' }
 }
 
 // A release request names its own order, so it never spends its turn on another merchant's job.
@@ -85,48 +81,24 @@ export async function publishStep(
   if (!job) return undefined
   const snapshot = await services.store.readSnapshot(job.orderId)
   if (!snapshot?.attempt) return undefined
-  const prepared = await envelope(services, snapshot, job)
-  if (!prepared.ok) {
-    await services.store.markStage(job.attemptId, 'FAILED')
-    return {
-      attemptId: job.attemptId,
-      stage: 'FAILED',
-      transactionHash: undefined,
-      detail: prepared.detail,
-    }
-  }
+  const prepared = await prepareEnvelope(services, snapshot, job)
+  if (!prepared.ok) return recordStage(services, job, 'FAILED', prepared.detail)
+  const { expectedHash, signedXdr } = prepared.value
   // The expected hash is persisted before the first byte leaves, so a crash is reconcilable.
-  await services.store.markSubmitting(job.attemptId, prepared.value.expectedHash)
-  const outcome = await services.ledger.submit(prepared.value.signedXdr)
-  if ('transactionHash' in outcome && outcome.transactionHash !== prepared.value.expectedHash)
-    return holdForReconciliation(
-      services,
-      job.attemptId,
-      prepared.value.expectedHash,
-      'unexpected transaction hash',
-    )
-  if (outcome.kind === 'settled') {
-    return closeOut(services, job, outcome.transactionHash, outcome.ledgerSequence)
+  await services.store.markSubmitting(job.attemptId, expectedHash)
+  const outcome = await services.ledger.submit(signedXdr)
+  if ('transactionHash' in outcome && outcome.transactionHash !== expectedHash)
+    return recordStage(services, job, 'UNKNOWN', 'unexpected transaction hash', expectedHash)
+  switch (outcome.kind) {
+    case 'settled':
+      return closeOut(services, job, outcome.transactionHash, outcome.ledgerSequence)
+    case 'included_failure':
+      return recordStage(services, job, 'FAILED', outcome.detail, outcome.transactionHash)
+    case 'rejected':
+      return recordStage(services, job, 'FAILED', outcome.detail)
+    case 'unresolved':
+      return recordStage(services, job, 'UNKNOWN', outcome.detail, expectedHash)
   }
-  if (outcome.kind === 'included_failure') {
-    await services.store.markStage(job.attemptId, 'FAILED')
-    return {
-      attemptId: job.attemptId,
-      stage: 'FAILED',
-      transactionHash: outcome.transactionHash,
-      detail: outcome.detail,
-    }
-  }
-  if (outcome.kind === 'rejected') {
-    await services.store.markStage(job.attemptId, 'FAILED')
-    return {
-      attemptId: job.attemptId,
-      stage: 'FAILED',
-      transactionHash: undefined,
-      detail: outcome.detail,
-    }
-  }
-  return holdForReconciliation(services, job.attemptId, prepared.value.expectedHash, outcome.detail)
 }
 
 export async function reconcile(
@@ -137,36 +109,26 @@ export async function reconcile(
   const attempt = snapshot?.attempt
   if (!snapshot || !attempt?.expectedHash) return undefined
   if (attempt.stage !== 'UNKNOWN' && attempt.stage !== 'SUBMITTED') return undefined
-  const found = await services.ledger.lookup(attempt.expectedHash)
-  if ('transactionHash' in found && found.transactionHash !== attempt.expectedHash)
-    return holdForReconciliation(
-      services,
-      attempt.id,
-      attempt.expectedHash,
-      'unexpected transaction hash',
-    )
+  const { expectedHash, id: attemptId } = attempt
   const job: PublishJob = {
-    attemptId: attempt.id,
+    attemptId,
     orderId,
     variant: snapshot.order.releasedVariant ?? 'A',
-    dedupeKey: `reconcile:${attempt.id}`,
+    dedupeKey: `reconcile:${attemptId}`,
   }
+  const found = await services.ledger.lookup(expectedHash)
+  if ('transactionHash' in found && found.transactionHash !== expectedHash)
+    return recordStage(services, job, 'UNKNOWN', 'unexpected transaction hash', expectedHash)
   if (found.kind === 'settled')
     return closeOut(services, job, found.transactionHash, found.ledgerSequence)
-  if (found.kind === 'included_failure') {
-    await services.store.markStage(attempt.id, 'FAILED')
-    return {
-      attemptId: attempt.id,
-      stage: 'FAILED',
-      transactionHash: found.transactionHash,
-      detail: found.detail,
-    }
-  }
+  if (found.kind === 'included_failure')
+    return recordStage(services, job, 'FAILED', found.detail, found.transactionHash)
   // Absence is not failure while the body can still be included, so the channel stays locked.
   return {
-    attemptId: attempt.id,
+    orderId,
+    attemptId,
     stage: 'UNKNOWN',
-    transactionHash: attempt.expectedHash,
+    transactionHash: expectedHash,
     detail: found.kind,
   }
 }

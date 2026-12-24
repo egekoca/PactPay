@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import type { FastifyReply, FastifyRequest } from 'fastify'
-import type { UseCaseError } from '../application/result.ts'
-import type { Session, SessionStore } from './sessions.ts'
+import type { Failure, UseCaseError } from '../application/result.ts'
+import { type Session, type SessionStore, sessionLifetimeSeconds } from './sessions.ts'
 
-export const sessionCookie = 'pp_session'
+const sessionCookie = 'pp_session'
 
 const statusByError: Readonly<Record<UseCaseError, number>> = {
   not_found: 404,
@@ -16,12 +16,16 @@ const statusByError: Readonly<Record<UseCaseError, number>> = {
   ledger_unavailable: 503,
 }
 
-export function statusFor(error: UseCaseError): number {
-  return statusByError[error]
-}
-
 export function problem(reply: FastifyReply, status: number, code: string, detail: string) {
   return reply.status(status).send({ status, code, detail })
+}
+
+export function refuse(reply: FastifyReply, failure: Failure) {
+  return problem(reply, statusByError[failure.error], failure.error, failure.detail)
+}
+
+export function refuseStaleVersion(reply: FastifyReply) {
+  return problem(reply, 412, 'stale_version', 'reload the order and try again')
 }
 
 export function readCookie(request: FastifyRequest, name: string): string | undefined {
@@ -49,7 +53,7 @@ export function setSessionCookie(
   token: string,
   secure: boolean,
 ): void {
-  const flags = ['Path=/', 'HttpOnly', 'SameSite=Strict', 'Max-Age=21600']
+  const flags = ['Path=/', 'HttpOnly', 'SameSite=Strict', `Max-Age=${sessionLifetimeSeconds}`]
   if (secure) flags.push('Secure')
   reply.header(
     'Set-Cookie',
@@ -66,11 +70,6 @@ export function digestOf(value: unknown): string {
     .update(JSON.stringify(value ?? null), 'utf8')
     .digest('hex')
 }
-
-export type IdempotencyVerdict =
-  | Readonly<{ kind: 'proceed' }>
-  | Readonly<{ kind: 'replay'; resultRef: string }>
-  | Readonly<{ kind: 'conflict' }>
 
 // api.md: a mutation against an existing resource carries If-Match. A stale version is 412 so a
 // client acting on an old view never overwrites a newer decision.

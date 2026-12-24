@@ -70,7 +70,6 @@ export const orderViewSchema = z.object({
 
 export type LegView = z.infer<typeof legViewSchema>
 export type PlanView = z.infer<typeof planViewSchema>
-export type ParticipantView = z.infer<typeof participantViewSchema>
 export type ReceiptView = z.infer<typeof receiptViewSchema>
 export type OrderView = z.infer<typeof orderViewSchema>
 export type AttemptStage = z.infer<typeof attemptStageSchema>
