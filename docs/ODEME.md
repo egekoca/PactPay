@@ -37,7 +37,7 @@ Veritabanı kısmi indeksleri bir sipariş için tek canlı deneme, bir ağ ve k
 kanal, bir sipariş için tek mutabakat ve bir deneme için tek yayın işi tutar. `UNKNOWN` bu
 kısıtlarda canlı sayılır, bu yüzden sonucu bilinmeyen bir gönderim kanalı serbest bırakmaz.
 
-İade akışı API üzerinden çalışır ve Testnet’te denendi, işletme ekranı henüz yok. Oturumlar imzalı
+İade işletme ekranından ve API üzerinden çalışır, Testnet’te denendi. Kısmi iade yoktur. Oturumlar imzalı
 çerezdir. `PACTPAY_SESSION_SECRET` verilmezse anahtar süreç başına rastgele üretilir ve sunucu
 yeniden başlayınca açık oturumlar düşer.
 

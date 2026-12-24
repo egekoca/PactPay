@@ -21,8 +21,14 @@ merchant, open the receipt on Stellar Expert and then try to collect twice. Plan
 minute. Plan B waits for the main plan's 60 second window to lapse first. These wallets are generated
 by the page, so a trial is not evidence of three independent people or of an extension wallet.
 
-The merchant console is open on Testnet too. Leave the merchant key empty to get a merchant identity
-that reaches only the orders you create. Each such order has its own fee channel, funded on Testnet
+The merchant console is open on Testnet too. Set the amount, the guests and who leaves in plan B, or
+create a funded test recipient with one button. Every guest gets a single use link with a copy button
+and a QR code. The default asset is XLM, so a guest needs only a funded Testnet account, and a payer
+with too little balance is told when the wallet connects. After settlement the merchant can refund
+everyone from the same screen. The test recipient's key stays in that tab, so a reload ends its
+ability to sign a refund.
+
+Leave the merchant key empty to get a merchant identity that reaches only the orders you create. Each such order has its own fee channel, funded on Testnet
 by the visitor's browser, so visitors cannot block each other.
 
 The API runs as a serverless function, the database is a managed Postgres and the fee channel is a
@@ -46,7 +52,7 @@ Node.js 24. No database daemon, wallet, seed or environment variable is needed f
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund
-npm run check     # policy, lint, strict types, 124 tests, 13 SQL constraint cases, build
+npm run check     # policy, lint, strict types, 132 tests, 13 SQL constraint cases, build
 npm run demo      # offline replay of the archived isolated Stellar Core experiment
 ```
 
@@ -123,8 +129,9 @@ browser profiles yet.
 ## Interface
 
 The payment room shows the amount you are signing larger than the group total, keeps the signature
-count visually separate from the collected amount, and lists the recipient, asset, issuer, network,
-channel, sequence and body hash before the wallet opens. Screens are in Turkish and English.
+count visually separate from the collected amount, shows how long each plan has left, and lists the
+recipient, asset, issuer, network and validity before the wallet opens. The channel, sequence and
+body hash are under Technical details. Screens are in Turkish and English.
 
 ![Join screen](docs/screenshots/join-1440.png)
 
@@ -135,6 +142,9 @@ The hero background is a WebGL field adapted from the Aurora component in
 dependency and a CSS gradient fallback when WebGL2 is unavailable. Motion is decorative only: the
 field, the flowing wires, the card tilt and the counting amounts all stop under
 `prefers-reduced-motion`, and no state is conveyed by animation alone.
+
+Invite QR codes are drawn in the browser by [uqr](https://github.com/unjs/uqr) (MIT, no dependencies
+of its own), loaded only when a code is opened. The invite link is never sent to a QR service.
 
 `npm run shots` re-renders these at 360, 390, 768 and 1440 px and fails loudly on horizontal overflow.
 It needs `npx playwright install chromium` once; it is deliberately not part of `npm run check` so
@@ -159,6 +169,8 @@ a clean checkout stays browser free.
   sees it, and the reference is read again before the channel signs.
 - [Refunds](src/application/refunds.ts) return the settled plan total to its actual payers as a
   separate transaction the merchant signs. One refund per order.
+- [Readiness](src/application/readiness.ts) tells one payer whether each of their shares is covered,
+  not counting the XLM reserve the network locks. Release checks every payer again.
 - [The schema](db/schema.sql) enforces one live attempt per order, one busy channel, one settlement
   per order and one publication per attempt, including while an outcome is `UNKNOWN`.
 
@@ -179,9 +191,8 @@ db, scripts, tests, design, docs, public
 
 A mainnet deployment, a merchant pilot and an observed three-person session are not done. The
 browser wallet flow needs a recorded run across three real profiles. Multi-process PostgreSQL race
-testing and a persistent encrypted envelope store are designed but not shipped. The refund flow has
-no merchant screen yet and runs through the API only. The payment room does tell each payer that a
-refund arrives in the asset the merchant received.
+testing and a persistent encrypted envelope store are designed but not shipped. Partial refunds are
+not supported. A refund arrives in the asset the merchant received.
 
 ## License
 

@@ -12,14 +12,15 @@ Bu uçlar `src/bootstrap/app.ts` ve `src/bootstrap/routes/` altında uygulandı.
 | POST /v1/invites/redeem | Davetli | Tek kullanımlık kodu ilgili katılımcıya bağlı kısa bir oturuma dönüştür. |
 | POST /v1/orders/{id}/participants | Katılımcı | Kendi Stellar adresini odaya bağla. Biçim ve tekillik denetlenir, sahiplik ancak imzayla kanıtlanır. |
 | POST /v1/orders/{id}/attempts | İşletme | Kur teklifleri ve sabitlenmiş imza planlarını oluştur. |
-| GET /v1/orders/{id} | Oda üyesi. Örnek sipariş herkese açık | Kapsamı daraltılmış güncel durum, ETag ve olay sürümü. |
+| GET /v1/orders/{id} | Oda üyesi. Örnek sipariş herkese açık | Kapsamı daraltılmış güncel durum, varsa `refund` kaydı, ETag ve olay sürümü. |
+| GET /v1/orders/{id}/readiness | Siparişin katılımcısı | Yalnızca kendi payları için, plan başına bakiyenin yetip yetmediği. Bilgi amaçlıdır, yayın öncesinde herkes yeniden denetlenir. |
 | GET /v1/orders/{id}/plans/{variant} | Planda payı olan katılımcı | İmzalanacak işlem gövdesi, özeti ve kişisel tutarlar. |
 | POST /v1/plans/{hash}/approvals | Katılımcı | Kendi imzasını yalnızca beklenen işlem gövdesine ekle. |
 | POST /v1/orders/{id}/release | İşletme | Varyantı açıkça belirt ve uygunluğunu kontrol ederek yayın işini sıraya al. Yayın aynı istekte denenir. |
-| POST /v1/orders/{id}/reconcile | İşletme | Sonucu belirsiz gönderimi beklenen hash ile yeniden oku. Ağa hiç çıkmadan yarıda kalan yayını en erken 90 saniye sonra tamamlar. |
+| POST /v1/orders/{id}/reconcile | İşletme | Sonucu belirsiz gönderimi beklenen hash ile yeniden oku. Ağa hiç çıkmadan yarıda kalan yayını en erken 90 saniye sonra tamamlar. Süren bir iade varsa onu okur ve `detail: refund` döner. |
 | GET /v1/orders/{id}/events | Oda üyesi | SSE durum akışı. Yeniden bağlanmada Last-Event-ID kullan, sürüm boşluğunda güncel durumu yeniden oku. |
 | GET /v1/orders/{id}/receipt | Yetkili taraf | Ağ, başarılı hash, defter numarası ve satıcıya ulaşan toplam. |
-| POST /v1/orders/{id}/refunds | İşletme | Gövdesiz çağrı imzalanacak iade işlemini döner. `signedXdr` ile çağrı, ödemeler asıl ödeyenlerle birebir eşleşirse onu yayınlar. Yanıt kaybolduysa aynı çağrı sonucu yeniden okur. Sipariş başına tek iade. |
+| POST /v1/orders/{id}/refunds | İşletme | Gövdesiz çağrı imzalanacak iade işlemini ve `networkPassphrase` değerini döner. `signedXdr` ile çağrı, ödemeler asıl ödeyenlerle birebir eşleşirse onu yayınlar. Yanıt kaybolduysa aynı çağrı sonucu yeniden okur. Sipariş başına tek iade. |
 | GET /v1/demo | Herkes | Oturumsuz okunabilen örnek siparişin kimliği veya `null`. |
 | GET /v1/health | Herkes | Ağ, imzalama durumu, kanal adresi ve depo türü. |
 
@@ -68,4 +69,4 @@ Bu uçlar `src/bootstrap/app.ts` ve `src/bootstrap/routes/` altında uygulandı.
 - Yayın isteği kabul edilirse 202. Makbuz yalnızca zincirdeki başarı, alıcı, varlık ve miktar doğrulamasından sonra üretilir.
 - Katılımcı adına otomatik imza atılmaz. Özel anahtar alınmaz. İmzalı zarflar, davet kodları ve kimlik doğrulama sırları URL sorgusuna, analitiğe ve olay akışına girmez.
 - Oturum çerezleri imzalı, HttpOnly ve SameSite=Strict olur. Secure yalnızca `PUBLIC` ağda eklenir. Tarayıcı davet kodunu bağlantı parçasından okuyup POST ile değiştirir, sonra adresi temizler.
-- Aynı tarayıcı birden çok rol oynayacaksa `X-Pactpay-Seat` başlığı hangi HttpOnly çerezin kullanılacağını seçer. Başlık yetki vermez, rol imzalı çerezden okunur.
+- Aynı tarayıcı birden çok rol oynayacaksa `X-Pactpay-Seat` başlığı hangi HttpOnly çerezin kullanılacağını seçer. Olay akışı başlık gönderemediği için aynı değeri `seat` sorgusunda taşır. Bu değer yetki vermez, rol imzalı çerezden okunur.

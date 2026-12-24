@@ -504,3 +504,6 @@
   padding-block: var(--pp-s2);
   font-weight: 700;
 }
+.pp .invites strong {
+  margin-right: var(--pp-s2);
+}

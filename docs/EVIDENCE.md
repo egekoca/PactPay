@@ -47,7 +47,7 @@ public addresses and hashes.
 
 ## Application evidence without a network
 
-`npm run check` runs 124 Node tests and 13 SQL constraint cases.
+`npm run check` runs 132 Node tests and 13 SQL constraint cases.
 
 | Question | Reproducible evidence | Limit |
 | --- | --- | --- |
@@ -60,6 +60,7 @@ public addresses and hashes.
 | Can an abandoned order block other visitors? | The same file. Every open order has its own channel, and a collecting attempt expires only after both windows close. An unknown outcome stays locked. | A house merchant order still uses the single shared channel. |
 | Can a refund pay someone else or run twice? | [Recovery tests](../tests/application/recovery.test.ts). A signed refund is broadcast only when its payments match the original payers exactly. Its hash is stored first, so a lost response is re-read. | A refund that never reached the ledger stays locked and needs a manual decision. |
 | What if the host stops during a release? | The same file. The merchant can resume a release that was not broadcast, and only one publisher gets through. | A stop between storing the hash and the broadcast stays locked. |
+| Does a payer learn about a short balance early? | [Open Testnet tests](../tests/api/open-testnet.test.ts) and [balance tests](../tests/adapters/balance.test.ts). Each payer reads only their own shares, and the locked XLM reserve is not counted. | Advice at one moment. Release checks again. |
 | Are invite codes single use? | The same files. A second redemption returns 409. | Only the digest is stored; the raw code appears once in the creating response. |
 
 ## Standing checklist for any settlement claim
