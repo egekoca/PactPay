@@ -25,6 +25,9 @@ if (root) {
       wallet={createVarialSigner()}
       initialCode={code}
       fundTestAccount={fundTestAccount}
+      openTestMerchant={async () =>
+        (await import('../adapters/wallet/testWallet.ts')).openTestMerchant()
+      }
       openTrialWallets={async () =>
         (await import('../adapters/wallet/trial.ts')).createTrialWallets()
       }

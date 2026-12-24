@@ -1,6 +1,8 @@
-import { type Keypair, TransactionBuilder } from '@stellar/stellar-sdk'
+import { Keypair, TransactionBuilder } from '@stellar/stellar-sdk'
+import type { TestMerchant } from '../../contracts/trial.ts'
 import type { WalletSigner } from '../../contracts/wallet.ts'
 import { passphraseFor } from '../stellar/config.ts'
+import { fundTestAccount } from './friendbot.ts'
 
 const testnetPassphrase = passphraseFor('TESTNET', '')
 
@@ -22,4 +24,12 @@ export function createTestWallet(keypair: Keypair): WalletSigner {
       return { ok: true, value: { signedXdr: transaction.toXDR(), signerAddress: address } }
     },
   }
+}
+
+export async function openTestMerchant(): Promise<TestMerchant | undefined> {
+  const keypair = Keypair.random()
+  const address = keypair.publicKey()
+  return (await fundTestAccount(address))
+    ? { address, wallet: createTestWallet(keypair) }
+    : undefined
 }

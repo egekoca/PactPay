@@ -3,9 +3,9 @@ import type { FundTestAccount } from '../contracts/trial.ts'
 import type { OrderView } from '../contracts/view.ts'
 import type { WalletSigner } from '../contracts/wallet.ts'
 import { api } from './api.ts'
-import type { OrderDraft } from './components/OrderForm.tsx'
 import type { Phrases } from './copy.ts'
 import { failureText } from './failureText.ts'
+import { type OrderDraft, toOrder } from './orderDraft.ts'
 import { refundOrder } from './refundOrder.ts'
 
 export type Invite = Readonly<{ participantId: string; code: string }>
@@ -21,38 +21,12 @@ function runAction(orderId: string, action: MerchantAction) {
     : api.release(orderId, { variant: 'B', ...action })
 }
 
-export function sampleOrder(draft: Omit<OrderDraft, 'key'>, bookingRef: string) {
-  const asset = { network: 'TESTNET' as const, code: draft.assetCode, issuer: draft.issuer }
-  const direct = (payerId: string, targetAmount: string) => ({
-    payerId,
-    sourceAsset: asset,
-    targetAmount,
-  })
-  return {
-    bookingRef,
-    destination: draft.destination,
-    targetAsset: asset,
-    targetTotalAmount: '300',
-    participants: [
-      { id: 'ege', displayName: 'Ege' },
-      { id: 'emir', displayName: 'Emir' },
-      { id: 'deniz', displayName: 'Deniz' },
-    ],
-    plans: [
-      { variant: 'A', legs: [direct('ege', '100'), direct('emir', '100'), direct('deniz', '100')] },
-      { variant: 'B', legs: [direct('ege', '150'), direct('emir', '150')] },
-    ],
-    primaryHoldSeconds: 600,
-    backupHoldSeconds: 600,
-  }
-}
-
 export type MerchantOrder = Readonly<{
   orderId: string | undefined
   invites: readonly Invite[]
   message: string
   busy: boolean
-  create: (draft: OrderDraft) => void
+  create: (key: string, draft: OrderDraft) => void
   act: (action: MerchantAction) => void
   refund: RefundWith
 }>
@@ -78,12 +52,12 @@ export function useMerchantOrder(
       setBusy(false)
     }
   }
-  const create = async (draft: OrderDraft) => {
-    const session = draft.key ? await api.merchantSession(draft.key) : await api.openTestSession()
+  const create = async (key: string, draft: OrderDraft) => {
+    const order = toOrder(draft, `LIS-${Date.now().toString(36).toUpperCase()}`)
+    if (!order) return phrases.checkFields
+    const session = key ? await api.merchantSession(key) : await api.openTestSession()
     if (!session.ok) return failureText(session.error, phrases)
-    const created = await api.createOrder(
-      sampleOrder(draft, `LIS-${Date.now().toString(36).toUpperCase()}`),
-    )
+    const created = await api.createOrder(order)
     if (!created.ok) return failureText(created.error, phrases)
     const { orderId: createdId, channel } = created.value
     sessionStorage.setItem(openOrderKey, createdId)
@@ -102,7 +76,7 @@ export function useMerchantOrder(
     invites,
     message,
     busy,
-    create: (draft) => void run(() => create(draft)),
+    create: (key, draft) => void run(() => create(key, draft)),
     act: (action) => void run(() => act(action)),
     refund: (order, wallet) => void run(() => refundOrder({ api, wallet, order, phrases })),
   }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { PactPayLogo } from '../brand/PactPayLogo.tsx'
 import type { EvidenceCheck } from '../contracts/evidence.ts'
-import type { FundTestAccount, OpenTrialWallets } from '../contracts/trial.ts'
+import type { FundTestAccount, OpenTestMerchant, OpenTrialWallets } from '../contracts/trial.ts'
 import type { WalletSigner } from '../contracts/wallet.ts'
 import { Evidence } from './components/Evidence.tsx'
 import { Failure } from './components/Failure.tsx'
@@ -19,6 +19,7 @@ import './app.css'
 export type AppProps = {
   openTrialWallets: OpenTrialWallets
   fundTestAccount: FundTestAccount
+  openTestMerchant: OpenTestMerchant
   check: EvidenceCheck
   wallet: WalletSigner
   initialCode: string | undefined
@@ -197,6 +198,7 @@ function Screens({
   initialCode,
   check,
   openTrialWallets,
+  openTestMerchant,
   fundTestAccount,
   screen,
   language,
@@ -212,6 +214,7 @@ function Screens({
         phrases={phrases}
         language={language}
         fundTestAccount={fundTestAccount}
+        openTestMerchant={openTestMerchant}
         wallet={wallet}
         onTrial={onTrial}
       />

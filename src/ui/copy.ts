@@ -73,7 +73,7 @@ export const copy = {
     issuer: 'Varlık ihraççısı',
     assetCode: 'Varlık kodu',
     consoleHelp:
-      'Kendi Testnet hesaplarınızla sipariş açın. Hesabınız yoksa cüzdansız denemeyi kullanın.',
+      'Tutarı ve kişileri siz belirleyin. XLM seçiliyken misafirlere Testnet’te açılmış bir cüzdan yeter.',
     channelUnfunded: 'Ücret kanalı Testnet’te açılamadı. Yeni bir sipariş oluşturun.',
     reference: 'Bağımsız referans',
     referenceMissing: 'Güvenilir rota bulunamadı. Dönüşüm kapalı.',
@@ -100,6 +100,17 @@ export const copy = {
     wrongMerchantWallet:
       'Bu cüzdan ödemeyi alan hesap değil. İadeyi yalnızca alıcı hesap imzalayabilir.',
     openExplorer: 'Stellar Expert’te aç',
+    openTestAccount: 'Test alıcı hesabı oluştur',
+    testAccountNote:
+      'Hesabın anahtarı yalnızca bu sekmede durur. Sayfayı yenilerseniz bu hesapla iade imzalanamaz.',
+    openingAccount: 'Hesap Testnet’te açılıyor…',
+    guestName: 'Misafir adı',
+    remove: 'Çıkar',
+    addGuest: 'Misafir ekle',
+    leaver: 'Plan B’de kim ayrılır?',
+    noBackup: 'Plan B olmasın',
+    mainWindow: 'Ana planın süresi',
+    minutes: 'dakika',
   },
   en: {
     brandTagline: 'One booking. Two payment plans. At most one can settle.',
@@ -170,7 +181,7 @@ export const copy = {
     issuer: 'Asset issuer',
     assetCode: 'Asset code',
     consoleHelp:
-      'Create an order with your own Testnet accounts. Without accounts, use the walletless trial.',
+      'Choose the amount and the guests. With XLM, a guest needs only a funded Testnet wallet.',
     channelUnfunded: 'The fee channel could not be opened on Testnet. Create a new order.',
     reference: 'Independent reference',
     referenceMissing: 'No trustworthy route was found. Conversion is disabled.',
@@ -198,6 +209,17 @@ export const copy = {
     wrongMerchantWallet:
       'This wallet did not receive the payment. Only the recipient account can sign a refund.',
     openExplorer: 'Open in Stellar Expert',
+    openTestAccount: 'Create a test recipient',
+    testAccountNote:
+      'The account key stays in this tab only. After a reload it can no longer sign a refund.',
+    openingAccount: 'Opening the account on Testnet…',
+    guestName: 'Guest name',
+    remove: 'Remove',
+    addGuest: 'Add guest',
+    leaver: 'Who drops out in plan B?',
+    noBackup: 'No plan B',
+    mainWindow: 'Main plan window',
+    minutes: 'minutes',
   },
 } as const
 

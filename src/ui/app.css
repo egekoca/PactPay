@@ -448,3 +448,31 @@
 .pp .trialRestart {
   margin-top: var(--pp-s4);
 }
+
+.pp select {
+  width: 100%;
+  margin-top: var(--pp-s1);
+}
+.pp .guests {
+  display: grid;
+  gap: var(--pp-s2);
+  margin: var(--pp-s4) 0 0;
+  padding: 0;
+  border: 0;
+}
+.pp .guests legend {
+  padding: 0 0 var(--pp-s1);
+  font-size: 0.875rem;
+  color: var(--pp-muted);
+}
+.pp .guestRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--pp-s2);
+}
+.pp .guestRow input {
+  margin: 0;
+}
+.pp .testAccount {
+  margin-top: var(--pp-s4);
+}

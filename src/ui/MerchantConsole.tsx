@@ -1,20 +1,24 @@
 import { useState } from 'react'
-import type { FundTestAccount } from '../contracts/trial.ts'
+import type { FundTestAccount, OpenTestMerchant } from '../contracts/trial.ts'
 import type { OrderView } from '../contracts/view.ts'
 import type { WalletSigner } from '../contracts/wallet.ts'
-import { InviteList, type OrderDraft, OrderForm } from './components/OrderForm.tsx'
+import { InviteList } from './components/InviteList.tsx'
+import { OrderForm } from './components/OrderForm.tsx'
 import { ReceiptCard } from './components/Receipt.tsx'
 import { RefundPanel } from './components/Refund.tsx'
 import { StatusLine, stageLabel } from './components/Status.tsx'
 import type { Language, Phrases } from './copy.ts'
 import { formatAmount, unitOf, windowLabel } from './format.ts'
+import { defaultDraft } from './orderDraft.ts'
 import { type MerchantAction, useMerchantOrder } from './useMerchantOrder.ts'
 import { useOrderStream } from './useOrderStream.ts'
+import { useTestMerchant } from './useTestMerchant.ts'
 
 export type MerchantConsoleProps = {
   phrases: Phrases
   language: Language
   fundTestAccount: FundTestAccount
+  openTestMerchant: OpenTestMerchant
   onTrial: () => void
   wallet: WalletSigner
 }
@@ -133,32 +137,59 @@ function OrderPanel({
   )
 }
 
+function TestAccount({
+  phrases,
+  state,
+  onStart,
+}: {
+  phrases: Phrases
+  state: 'idle' | 'opening' | 'failed'
+  onStart: () => void
+}) {
+  return (
+    <div className="testAccount">
+      <button type="button" disabled={state === 'opening'} onClick={onStart}>
+        {phrases.openTestAccount}
+      </button>
+      <p className="note" role="status">
+        {state === 'idle' ? phrases.testAccountNote : null}
+        {state === 'opening' ? phrases.openingAccount : null}
+        {state === 'failed' ? phrases.networkBusy : null}
+      </p>
+    </div>
+  )
+}
+
 export function MerchantConsole({
   phrases,
   language,
   fundTestAccount,
+  openTestMerchant,
   onTrial,
   wallet,
 }: MerchantConsoleProps) {
-  const [draft, setDraft] = useState<OrderDraft>({
-    key: '',
-    destination: '',
-    issuer: '',
-    assetCode: 'PPUSD',
-  })
+  const [draft, setDraft] = useState(defaultDraft)
+  const [key, setKey] = useState('')
   const merchant = useMerchantOrder(fundTestAccount, phrases)
+  const test = useTestMerchant(openTestMerchant, (destination) =>
+    setDraft((current) => ({ ...current, destination })),
+  )
   const order = useOrderStream(merchant.orderId)
+  const signer = test.merchant?.address === order?.destination ? test.merchant?.wallet : wallet
   return (
     <div className="sheet">
       <div>
         <OrderForm
           onTrial={onTrial}
+          testAccount={<TestAccount phrases={phrases} state={test.state} onStart={test.start} />}
           draft={draft}
           phrases={phrases}
           message={merchant.message}
           busy={merchant.busy}
           onChange={setDraft}
-          onSubmit={() => merchant.create(draft)}
+          merchantKey={key}
+          onKey={setKey}
+          onSubmit={() => merchant.create(key, draft)}
         />
         <InviteList invites={merchant.invites} phrases={phrases} origin={window.location.origin} />
       </div>
@@ -176,7 +207,7 @@ export function MerchantConsole({
               order={order}
               phrases={phrases}
               busy={merchant.busy}
-              onRefund={() => merchant.refund(order, wallet)}
+              onRefund={() => merchant.refund(order, signer ?? wallet)}
               onRecheck={() => merchant.act('reconcile')}
             />
           </>

@@ -12,6 +12,8 @@ const byDetail: Readonly<Record<string, keyof Phrases>> = {
   'stop:paid': 'alreadyPaid',
   'rebuild:not_payable': 'notPayable',
   'rebuild:stale_quote': 'staleQuote',
+  total_amount: 'checkFields',
+  leg_amount: 'checkFields',
   'fee channel is not funded yet': 'networkBusy',
 }
 const byCode: Readonly<Record<string, keyof Phrases>> = {

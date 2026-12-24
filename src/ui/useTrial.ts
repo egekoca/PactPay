@@ -10,8 +10,8 @@ import {
 import type { OrderView } from '../contracts/view.ts'
 import { type ApiResult, createApi } from './api.ts'
 import type { Phrases } from './copy.ts'
+import { defaultDraft, toOrder } from './orderDraft.ts'
 import { refundOrder } from './refundOrder.ts'
-import { sampleOrder } from './useMerchantOrder.ts'
 
 export type TrialStep = 'idle' | 'wallets' | 'accounts' | 'guests' | 'plans' | 'ready'
 export type TrialFault = 'network' | 'server' | 'body'
@@ -22,6 +22,7 @@ const guestApis = {
   emir: createApi('emir'),
   deniz: createApi('deniz'),
 } as const
+const guestNames = { ege: 'Ege', emir: 'Emir', deniz: 'Deniz' } as const
 const pollMs = 3000
 
 class TrialError extends Error {
@@ -60,15 +61,19 @@ async function buildTrial(
   onStep('wallets')
   const [wallets, session] = await Promise.all([openWallets(), merchantApi.openTestSession()])
   unwrap(session)
-  const draft = { destination: wallets.merchant, issuer: wallets.issuer, assetCode: 'PPUSD' }
-  const created = unwrap(
-    await merchantApi.createOrder({
-      ...sampleOrder(draft, 'LIZBON-2048'),
-      // The backup trial uses the shortest main window so nobody waits long for it to lapse.
-      primaryHoldSeconds: scenario === 'B' ? 60 : 900,
-      backupHoldSeconds: 900,
-    }),
-  )
+  const draft = {
+    ...defaultDraft,
+    destination: wallets.merchant,
+    issuer: wallets.issuer,
+    assetCode: 'PPUSD',
+    guests: trialGuests.map((id) => ({ id, name: guestNames[id] })),
+    leaverId: 'deniz',
+    // The backup trial uses the shortest main window so nobody waits long for it to lapse.
+    mainWindowSeconds: scenario === 'B' ? 60 : 900,
+  }
+  const order = toOrder(draft, 'LIZBON-2048')
+  if (!order) throw new TrialError('server')
+  const created = unwrap(await merchantApi.createOrder(order))
   if (!created.channel) throw new TrialError('server')
   onStep('accounts')
   if ((await wallets.prepare(created.channel)) !== 'ready') throw new TrialError('network')

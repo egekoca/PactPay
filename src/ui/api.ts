@@ -1,5 +1,6 @@
 import { orderEventSchema } from '../contracts/events.ts'
 import {
+  type CreateOrderInput,
   createdOrderSchema,
   demoOrderSchema,
   membershipSchema,
@@ -90,7 +91,7 @@ export function createApi(seat?: string) {
     readDemo: () => call('/v1/demo', get, demoOrderSchema),
     openTestSession: () => call('/v1/merchant/test-session', json({}), acknowledged),
     merchantSession: (key: string) => call('/v1/merchant/session', json({ key }), acknowledged),
-    createOrder: (body: unknown) => call('/v1/orders', json(body), createdOrderSchema),
+    createOrder: (body: CreateOrderInput) => call('/v1/orders', json(body), createdOrderSchema),
     openAttempt: (orderId: string) =>
       call(`/v1/orders/${orderId}/attempts`, json({}), acknowledged),
     release: (orderId: string, request: ReleaseRequest) =>

@@ -15,4 +15,7 @@ export type TrialWallets = Readonly<{
   balances: () => Promise<TrialBalances | undefined>
 }>
 export type OpenTrialWallets = () => Promise<TrialWallets>
+// A funded Testnet account that can receive a payment and sign its refund from this tab.
+export type TestMerchant = Readonly<{ address: string; wallet: WalletSigner }>
+export type OpenTestMerchant = () => Promise<TestMerchant | undefined>
 export type FundTestAccount = (address: string) => Promise<boolean>
