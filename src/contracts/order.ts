@@ -50,6 +50,12 @@ export const approvalSchema = z.object({
 })
 export const refundSchema = z.object({ signedXdr: z.string().min(1).max(32_768) })
 
+export const refundOfferSchema = z.object({
+  bodyHash: z.string(),
+  unsignedXdr: z.string(),
+  networkPassphrase: z.string(),
+})
+
 export const createdOrderSchema = z.object({
   orderId: z.string(),
   invites: z.array(z.object({ participantId: participantIdSchema, code: z.string() })),

@@ -1,7 +1,14 @@
 import type { AssetRef } from '../domain/asset.ts'
 import type { Credit } from '../domain/receipt.ts'
 import { buildRefund, sameCredits } from '../domain/refund.ts'
-import type { LookupOutcome, OrderSnapshot, RefundBuild, Services, SubmitOutcome } from './ports.ts'
+import type {
+  LookupOutcome,
+  OrderSnapshot,
+  RefundBuild,
+  RefundRecord,
+  Services,
+  SubmitOutcome,
+} from './ports.ts'
 import { fail, type Outcome, succeed } from './result.ts'
 import { addressBook } from './snapshot.ts'
 
@@ -113,6 +120,29 @@ async function closeRefund(
   }
 }
 
+function refundTarget(services: Services, snapshot: OrderSnapshot): Outcome<RefundTarget> {
+  const payouts = payoutsFor(snapshot)
+  if (!payouts.ok) return payouts
+  const asset = snapshot.order.terms.targetAsset
+  const expected = payouts.value.map((payout) => ({ ...payout, asset }))
+  return succeed({ services, orderId: snapshot.order.id, expected })
+}
+
+const inFlight = (refund: RefundRecord | undefined): string | undefined =>
+  refund?.state === 'SUBMITTED' || refund?.state === 'UNKNOWN' ? refund.transactionHash : undefined
+
+// Reads the ledger for a refund whose response was lost. It never sends anything.
+export async function readBackRefund(
+  services: Services,
+  snapshot: OrderSnapshot,
+): Promise<Outcome<RefundResult> | undefined> {
+  const transactionHash = inFlight(snapshot.refund)
+  if (!transactionHash) return undefined
+  const target = refundTarget(services, snapshot)
+  if (!target.ok) return target
+  return closeRefund(target.value, transactionHash, await services.ledger.lookup(transactionHash))
+}
+
 export async function submitRefund(
   services: Services,
   orderId: string,
@@ -122,25 +152,21 @@ export async function submitRefund(
   const snapshot = await services.store.readSnapshot(orderId)
   if (!snapshot) return fail('not_found', 'order does not exist')
   if (snapshot.order.merchantId !== merchantId) return fail('forbidden', 'not the merchant')
-  const existing = await services.store.readRefund(orderId)
+  const existing = snapshot.refund
   if (!existing) return fail('invalid_state', 'no refund was requested')
   if (existing.state === 'CONFIRMED')
     return succeed({ state: 'CONFIRMED', transactionHash: existing.transactionHash })
-  const payouts = payoutsFor(snapshot)
-  if (!payouts.ok) return payouts
-  const { targetAsset, destination } = snapshot.order.terms
-  const expected = payouts.value.map((payout) => ({ ...payout, asset: targetAsset }))
-  const target = { services, orderId, expected }
-  const { transactionHash } = existing
-  if (transactionHash && (existing.state === 'SUBMITTED' || existing.state === 'UNKNOWN'))
-    return closeRefund(target, transactionHash, await services.ledger.lookup(transactionHash))
+  const found = await readBackRefund(services, snapshot)
+  if (found) return found
+  const target = refundTarget(services, snapshot)
+  if (!target.ok) return target
 
-  const verdict = await services.ledger.verifyRefund(signedXdr, destination)
+  const verdict = await services.ledger.verifyRefund(signedXdr, snapshot.order.terms.destination)
   if (!verdict.ok) return fail('invalid_signature', verdict.reason)
-  if (!sameCredits(verdict.credits, expected))
+  if (!sameCredits(verdict.credits, target.value.expected))
     return fail('invalid_signature', 'the refund does not pay the original payers')
   // The hash is stored before the first byte leaves, so a lost response can be read back.
   if (!(await services.store.startRefund(orderId, verdict.bodyHash)))
     return fail('conflict', 'a refund is already in flight')
-  return closeRefund(target, verdict.bodyHash, await services.ledger.submit(signedXdr))
+  return closeRefund(target.value, verdict.bodyHash, await services.ledger.submit(signedXdr))
 }

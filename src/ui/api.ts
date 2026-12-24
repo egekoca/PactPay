@@ -5,6 +5,7 @@ import {
   membershipSchema,
   type PlanVariant,
   planBodySchema,
+  refundOfferSchema,
 } from '../contracts/order.ts'
 import { problemSchema } from '../contracts/problem.ts'
 import { type OrderView, orderViewSchema } from '../contracts/view.ts'
@@ -95,10 +96,15 @@ export function createApi(seat?: string) {
     release: (orderId: string, request: ReleaseRequest) =>
       call(`/v1/orders/${orderId}/release`, json(request), acknowledged),
     reconcile: (orderId: string) => call(`/v1/orders/${orderId}/reconcile`, json({}), acknowledged),
+    offerRefund: (orderId: string) =>
+      call(`/v1/orders/${orderId}/refunds`, json({}), refundOfferSchema),
+    submitRefund: (orderId: string, signedXdr: string) =>
+      call(`/v1/orders/${orderId}/refunds`, json({ signedXdr }), acknowledged),
   }
 }
 
-export const api = createApi()
+export type Api = ReturnType<typeof createApi>
+export const api: Api = createApi()
 
 export type OrderStream = Readonly<{ close: () => void }>
 

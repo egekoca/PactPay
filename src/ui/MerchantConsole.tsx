@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import type { FundTestAccount } from '../contracts/trial.ts'
 import type { OrderView } from '../contracts/view.ts'
+import type { WalletSigner } from '../contracts/wallet.ts'
 import { InviteList, type OrderDraft, OrderForm } from './components/OrderForm.tsx'
 import { ReceiptCard } from './components/Receipt.tsx'
+import { RefundPanel } from './components/Refund.tsx'
 import { StatusLine, stageLabel } from './components/Status.tsx'
 import type { Language, Phrases } from './copy.ts'
 import { formatAmount, unitOf, windowLabel } from './format.ts'
@@ -14,6 +16,7 @@ export type MerchantConsoleProps = {
   language: Language
   fundTestAccount: FundTestAccount
   onTrial: () => void
+  wallet: WalletSigner
 }
 
 function PlanRows({
@@ -135,6 +138,7 @@ export function MerchantConsole({
   language,
   fundTestAccount,
   onTrial,
+  wallet,
 }: MerchantConsoleProps) {
   const [draft, setDraft] = useState<OrderDraft>({
     key: '',
@@ -160,13 +164,22 @@ export function MerchantConsole({
       </div>
       <div>
         {order ? (
-          <OrderPanel
-            order={order}
-            phrases={phrases}
-            language={language}
-            busy={merchant.busy}
-            onAction={merchant.act}
-          />
+          <>
+            <OrderPanel
+              order={order}
+              phrases={phrases}
+              language={language}
+              busy={merchant.busy}
+              onAction={merchant.act}
+            />
+            <RefundPanel
+              order={order}
+              phrases={phrases}
+              busy={merchant.busy}
+              onRefund={() => merchant.refund(order, wallet)}
+              onRecheck={() => merchant.act('reconcile')}
+            />
+          </>
         ) : null}
       </div>
     </div>

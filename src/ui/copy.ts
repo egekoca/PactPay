@@ -91,6 +91,15 @@ export const copy = {
     checkFields: 'Alanları kontrol edin. Alıcı ve ihraççı geçerli bir Stellar adresi olmalı.',
     badKey: 'İşletme anahtarı kabul edilmedi. Testnet’te boş bırakabilirsiniz.',
     guestsMissing: 'Önce tüm katılımcılar odaya girip cüzdanını bağlamalı.',
+    refund: 'İade',
+    refundAction: 'Tamamını iade et',
+    refundExplained:
+      'İade, ödemeyi yapan herkese kendi payını tek işlemde geri gönderir. İşletme cüzdanı imzalar.',
+    refundPending: 'İade ağa gönderildi, sonucu bekleniyor. Yeni iade açılmaz.',
+    refundDone: 'İade tamamlandı. Her ödeyen payını geri aldı.',
+    wrongMerchantWallet:
+      'Bu cüzdan ödemeyi alan hesap değil. İadeyi yalnızca alıcı hesap imzalayabilir.',
+    openExplorer: 'Stellar Expert’te aç',
   },
   en: {
     brandTagline: 'One booking. Two payment plans. At most one can settle.',
@@ -180,6 +189,15 @@ export const copy = {
     checkFields: 'Check the fields. Recipient and issuer must be valid Stellar addresses.',
     badKey: 'The merchant key was not accepted. You can leave it empty on Testnet.',
     guestsMissing: 'Every participant must join the room and connect a wallet first.',
+    refund: 'Refund',
+    refundAction: 'Refund in full',
+    refundExplained:
+      'A refund returns every payer’s share in one transaction. The merchant wallet signs it.',
+    refundPending: 'The refund was sent and its result is pending. No new refund can start.',
+    refundDone: 'Refund complete. Every payer got their share back.',
+    wrongMerchantWallet:
+      'This wallet did not receive the payment. Only the recipient account can sign a refund.',
+    openExplorer: 'Open in Stellar Expert',
   },
 } as const
 

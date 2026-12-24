@@ -1,6 +1,6 @@
 import type { OrderSnapshot } from '../../application/ports.ts'
 import { approvalsOf, planRecordOf } from '../../application/snapshot.ts'
-import type { LegView, OrderView, PlanView, ReceiptView } from '../../contracts/view.ts'
+import type { LegView, OrderView, PlanView, ReceiptView, RefundView } from '../../contracts/view.ts'
 import { formatUnits } from '../../domain/amount.ts'
 import { assetLabel, sameAsset } from '../../domain/asset.ts'
 import type { PlanTerms } from '../../domain/terms.ts'
@@ -61,6 +61,17 @@ function receiptView(snapshot: OrderSnapshot, config: StellarConfig): ReceiptVie
   }
 }
 
+function refundView(snapshot: OrderSnapshot, config: StellarConfig): RefundView | undefined {
+  if (!snapshot.refund) return undefined
+  const { state, transactionHash } = snapshot.refund
+  const url = transactionHash && explorerUrl(config, transactionHash)
+  return {
+    state,
+    ...(transactionHash ? { transactionHash } : {}),
+    ...(url ? { explorerUrl: url } : {}),
+  }
+}
+
 // Participants see every address that will appear on the ledger anyway, and never a signature,
 // an invite code or another participant's session.
 export function buildOrderView(
@@ -71,6 +82,7 @@ export function buildOrderView(
   const { order, attempt } = snapshot
   const viewerId = viewer.role === 'participant' ? viewer.participantId : undefined
   const receipt = receiptView(snapshot, config)
+  const refund = refundView(snapshot, config)
   return {
     id: order.id,
     bookingRef: order.bookingRef,
@@ -91,6 +103,7 @@ export function buildOrderView(
     })),
     plans: order.terms.plans.map((plan) => planView(plan, snapshot, viewerId)),
     ...(receipt ? { receipt } : {}),
+    ...(refund ? { refund } : {}),
     backupReleased: order.releasedVariant === 'B',
     ...(viewerId ? { viewerId } : {}),
     viewerRole: viewer.role,

@@ -9,6 +9,8 @@ import {
 } from '../contracts/trial.ts'
 import type { OrderView } from '../contracts/view.ts'
 import { type ApiResult, createApi } from './api.ts'
+import type { Phrases } from './copy.ts'
+import { refundOrder } from './refundOrder.ts'
 import { sampleOrder } from './useMerchantOrder.ts'
 
 export type TrialStep = 'idle' | 'wallets' | 'accounts' | 'guests' | 'plans' | 'ready'
@@ -106,16 +108,19 @@ function useTrialOrder(orderId: string | undefined, wallets: TrialWallets | unde
     return () => clearInterval(timer)
   }, [refresh])
   const paid = order?.status === 'PAID'
+  const refunded = order?.refund?.state === 'CONFIRMED'
   useEffect(() => {
     if (!wallets || !orderId) return undefined
     let active = true
     void wallets.balances().then((next) => {
-      if (active && next && (!paid || Number(next.merchant) > 0)) setBalances(next)
+      // Horizon can trail the ledger for a moment, so a paid order waits for its credit.
+      const settled = !paid || refunded || Number(next?.merchant) > 0
+      if (active && next && settled) setBalances(next)
     })
     return () => {
       active = false
     }
-  }, [orderId, paid, wallets])
+  }, [orderId, paid, refunded, wallets])
   return { order, balances, refresh }
 }
 
@@ -155,7 +160,40 @@ async function collect(trial: Trial, order: OrderView, variant: PlanVariant) {
   )
 }
 
-export function useTrial(openWallets: OpenTrialWallets) {
+type Act = (work: (open: Trial, shown: OrderView) => Promise<void>) => void
+
+function trialActions(
+  act: Act,
+  scenario: PlanVariant,
+  onRefusal: (refusal: string) => void,
+  phrases: Phrases,
+) {
+  return {
+    sign: (guest: TrialGuest) => act((open, shown) => signAs(open.wallets, shown, guest, scenario)),
+    release: () =>
+      act(async (open, shown) => {
+        unwrap(await collect(open, shown, scenario))
+      }),
+    collectAgain: () =>
+      act(async (open, shown) => {
+        const result = await collect(open, shown, 'B')
+        if (result.ok) throw new TrialError('server', 'second collection was accepted')
+        onRefusal(`${result.error.status} ${result.error.detail}`)
+      }),
+    reconcile: () =>
+      act(async (open) => {
+        unwrap(await merchantApi.reconcile(open.orderId))
+      }),
+    refund: () =>
+      act(async (open, order) => {
+        const wallet = open.wallets.merchantWallet
+        const problem = await refundOrder({ api: merchantApi, wallet, order, phrases })
+        if (problem) throw new TrialError('server', problem)
+      }),
+  }
+}
+
+export function useTrial(openWallets: OpenTrialWallets, phrases: Phrases) {
   const [step, setStep] = useState<TrialStep>('idle')
   const [scenario, setScenario] = useState<PlanVariant>('A')
   const [trial, setTrial] = useState<Trial>()
@@ -164,7 +202,7 @@ export function useTrial(openWallets: OpenTrialWallets) {
   const { fault, busy, run } = useRunner(refresh, () =>
     setStep((current) => (current === 'ready' ? current : 'idle')),
   )
-  const act = (work: (open: Trial, shown: OrderView) => Promise<void>) =>
+  const act: Act = (work) =>
     void run(async () => {
       if (trial && order) await work(trial, order)
     })
@@ -189,21 +227,7 @@ export function useTrial(openWallets: OpenTrialWallets) {
       setTrial(undefined)
       setStep('idle')
     },
-    sign: (guest: TrialGuest) => act((open, shown) => signAs(open.wallets, shown, guest, scenario)),
-    release: () =>
-      act(async (open, shown) => {
-        unwrap(await collect(open, shown, scenario))
-      }),
-    collectAgain: () =>
-      act(async (open, shown) => {
-        const result = await collect(open, shown, 'B')
-        if (result.ok) throw new TrialError('server', 'second collection was accepted')
-        setRefusal(`${result.error.status} ${result.error.detail}`)
-      }),
-    reconcile: () =>
-      act(async (open) => {
-        unwrap(await merchantApi.reconcile(open.orderId))
-      }),
+    ...trialActions(act, scenario, setRefusal, phrases),
   }
 }
 

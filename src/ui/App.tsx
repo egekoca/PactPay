@@ -212,6 +212,7 @@ function Screens({
         phrases={phrases}
         language={language}
         fundTestAccount={fundTestAccount}
+        wallet={wallet}
         onTrial={onTrial}
       />
     )

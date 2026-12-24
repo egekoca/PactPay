@@ -4,7 +4,7 @@ import { Asset, Keypair, Operation, TransactionBuilder } from '@stellar/stellar-
 import { openAttempt } from '../../src/application/attempt.ts'
 import type { LedgerPort, Services } from '../../src/application/ports.ts'
 import { publishStep, recover } from '../../src/application/publish.ts'
-import { offerRefund, submitRefund } from '../../src/application/refunds.ts'
+import { offerRefund, readBackRefund, submitRefund } from '../../src/application/refunds.ts'
 import { releaseOrder } from '../../src/application/release.ts'
 import { joinBooking, signPlan } from '../support/booking.ts'
 import { createHarness, type Harness } from '../support/harness.ts'
@@ -129,6 +129,10 @@ test('A refund whose response was lost is re-read and never offered twice', asyn
   const second = await offerRefund(harness.services, orderId, harness.merchantId)
   assert.equal(second.ok, false)
   const count = harness.network.submissions()
+  const pending = await harness.services.store.readSnapshot(orderId)
+  assert.ok(pending)
+  const seen = await readBackRefund(harness.services, pending)
+  assert.equal(seen?.ok && seen.value.state, 'CONFIRMED')
   const read = await submitRefund(harness.services, orderId, harness.merchantId, signedXdr)
   assert.equal(read.ok && read.value.state, 'CONFIRMED')
   assert.equal(harness.network.submissions(), count)

@@ -4,6 +4,7 @@ import type { OrderView, PlanView } from '../contracts/view.ts'
 import { SigningFacts } from './components/Facts.tsx'
 import { Failure } from './components/Failure.tsx'
 import { ReceiptCard } from './components/Receipt.tsx'
+import { RefundPanel } from './components/Refund.tsx'
 import { StatusLine, stageLabel } from './components/Status.tsx'
 import type { Language, Phrases } from './copy.ts'
 import { formatAmount } from './format.ts'
@@ -203,6 +204,13 @@ function Room(props: View) {
           <>
             <ReceiptCard receipt={order.receipt} phrases={phrases} language={language} />
             <SecondCollection trial={trial} text={text} />
+            <RefundPanel
+              order={order}
+              phrases={phrases}
+              busy={trial.busy}
+              onRefund={trial.refund}
+              onRecheck={trial.reconcile}
+            />
           </>
         ) : null}
         <button type="button" className="trialRestart" onClick={trial.reset} disabled={trial.busy}>
@@ -218,7 +226,7 @@ export function Trial({
   phrases,
   openWallets,
 }: Readonly<{ language: Language; phrases: Phrases; openWallets: OpenTrialWallets }>) {
-  const trial = useTrial(openWallets)
+  const trial = useTrial(openWallets, phrases)
   const text = trialCopy[language]
   return trial.step === 'ready' ? (
     <Room trial={trial} text={text} phrases={phrases} language={language} />

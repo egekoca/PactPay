@@ -3,7 +3,7 @@ import { toOrderTerms } from '../../adapters/view/fromInput.ts'
 import { openAttempt } from '../../application/attempt.ts'
 import { createOrder } from '../../application/createOrder.ts'
 import { publishStep, recover } from '../../application/publish.ts'
-import { offerRefund, submitRefund } from '../../application/refunds.ts'
+import { offerRefund, readBackRefund, submitRefund } from '../../application/refunds.ts'
 import { releaseOrder } from '../../application/release.ts'
 import {
   createOrderSchema,
@@ -172,6 +172,12 @@ async function postReconcile(
   if (!snapshot) return problem(reply, 404, 'not_found', 'order does not exist')
   if (snapshot.order.merchantId !== merchantId)
     return problem(reply, 403, 'forbidden', 'not the merchant')
+  const refund = await readBackRefund(context.container.services, snapshot)
+  if (refund) {
+    if (!refund.ok) return refuse(reply, refund)
+    const { state, transactionHash } = refund.value
+    return reply.send({ stage: state, transactionHash, detail: 'refund' })
+  }
   const report = await recover(context.container.services, id)
   if (!report) return reply.send({ stage: 'none', detail: 'nothing to reconcile' })
   const { attemptId, stage, transactionHash, detail } = report
@@ -195,7 +201,8 @@ async function postRefund(
     // Step one returns the body the merchant must sign. It moves nothing on its own.
     const offer = await offerRefund(context.container.services, id, merchantId)
     if (!offer.ok) return refuse(reply, offer)
-    return reply.status(201).send(offer.value)
+    const { networkPassphrase } = context.container.services.ledger
+    return reply.status(201).send({ ...offer.value, networkPassphrase })
   }
   const parsed = refundSchema.safeParse(request.body)
   if (!parsed.success) return problem(reply, 422, 'invalid_body', parsed.error.message)

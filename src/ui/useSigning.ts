@@ -4,6 +4,7 @@ import type { WalletConnection, WalletSigner } from '../contracts/wallet.ts'
 import { api } from './api.ts'
 import type { Phrases } from './copy.ts'
 import { failureText } from './failureText.ts'
+import { walletText } from './walletText.ts'
 
 export type Signing = Readonly<{
   connection: WalletConnection | undefined
@@ -19,10 +20,7 @@ async function openWallet(
   phrases: Phrases,
 ): Promise<Readonly<{ connection: WalletConnection | undefined; message: string }>> {
   const result = await wallet.connect()
-  if (!result.ok) {
-    const message = result.error.kind === 'missing' ? phrases.noWallet : result.error.message
-    return { connection: undefined, message }
-  }
+  if (!result.ok) return { connection: undefined, message: walletText(result.error, phrases) }
   const bound = await api.bindAddress(orderId, result.value.address)
   return bound.ok
     ? { connection: result.value, message: '' }
@@ -48,9 +46,7 @@ export async function signPlan(request: SignRequest): Promise<string> {
     address: request.address,
     networkPassphrase: body.value.networkPassphrase,
   })
-  if (!signed.ok) {
-    return signed.error.kind === 'rejected' ? request.phrases.rejected : signed.error.message
-  }
+  if (!signed.ok) return walletText(signed.error, request.phrases)
   const sent = await api.approve(
     body.value.bodyHash,
     request.participantId,

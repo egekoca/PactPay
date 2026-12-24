@@ -3,6 +3,7 @@ import type { TrialBalances, TrialGuest, TrialWallets } from '../../contracts/tr
 import { horizonUrlFor, passphraseFor } from '../stellar/config.ts'
 import { toHex } from '../stellar/hex.ts'
 import { fundTestAccount } from './friendbot.ts'
+import { createTestWallet } from './testWallet.ts'
 
 const passphrase = passphraseFor('TESTNET', '')
 const assetCode = 'PPUSD'
@@ -108,6 +109,7 @@ export function createTrialWallets(): TrialWallets {
       transaction.sign(keys[guest])
       return transaction.toXDR()
     },
+    merchantWallet: createTestWallet(keys.merchant),
     balances: () => readBalances(server, keys),
   }
 }

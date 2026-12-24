@@ -1,13 +1,17 @@
 import { useState } from 'react'
 import type { FundTestAccount } from '../contracts/trial.ts'
+import type { OrderView } from '../contracts/view.ts'
+import type { WalletSigner } from '../contracts/wallet.ts'
 import { api } from './api.ts'
 import type { OrderDraft } from './components/OrderForm.tsx'
 import type { Phrases } from './copy.ts'
 import { failureText } from './failureText.ts'
+import { refundOrder } from './refundOrder.ts'
 
 export type Invite = Readonly<{ participantId: string; code: string }>
 export type MerchantAction =
   'attempt' | 'releaseA' | { inventoryConfirmedFor: string } | 'reconcile'
+export type RefundWith = (order: OrderView, wallet: WalletSigner) => void
 
 function runAction(orderId: string, action: MerchantAction) {
   if (action === 'attempt') return api.openAttempt(orderId)
@@ -50,6 +54,7 @@ export type MerchantOrder = Readonly<{
   busy: boolean
   create: (draft: OrderDraft) => void
   act: (action: MerchantAction) => void
+  refund: RefundWith
 }>
 
 // Only the id survives a reload of this tab. Access still comes from the session cookie.
@@ -99,5 +104,6 @@ export function useMerchantOrder(
     busy,
     create: (draft) => void run(() => create(draft)),
     act: (action) => void run(() => act(action)),
+    refund: (order, wallet) => void run(() => refundOrder({ api, wallet, order, phrases })),
   }
 }

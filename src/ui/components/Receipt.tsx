@@ -26,7 +26,7 @@ export function ReceiptCard({
       </dl>
       {receipt.explorerUrl ? (
         <a href={receipt.explorerUrl} target="_blank" rel="noreferrer noopener">
-          {receipt.explorerUrl}
+          {phrases.openExplorer}
         </a>
       ) : null}
     </section>

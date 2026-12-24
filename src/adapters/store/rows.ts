@@ -1,4 +1,3 @@
-import { z } from 'zod'
 import type {
   ApprovalRecord,
   AttemptRecord,
@@ -12,7 +11,7 @@ import type {
 } from '../../application/ports.ts'
 import { networkSchema } from '../../contracts/asset.ts'
 import { planVariantSchema } from '../../contracts/order.ts'
-import { attemptStageSchema, orderStatusSchema } from '../../contracts/view.ts'
+import { attemptStageSchema, orderStatusSchema, refundStateSchema } from '../../contracts/view.ts'
 import { formatUnits } from '../../domain/amount.ts'
 import type { OrderTerms, PaymentLeg } from '../../domain/terms.ts'
 import type { SqlRow } from './sql.ts'
@@ -23,7 +22,6 @@ const maybeText = (value: unknown): string | undefined =>
 const count = (value: unknown): number => Number(value ?? 0)
 const maybeCount = (value: unknown): number | undefined =>
   value === null || value === undefined ? undefined : count(value)
-const refundStateSchema = z.enum(['REQUESTED', 'SUBMITTED', 'UNKNOWN', 'CONFIRMED', 'FAILED'])
 
 // JSON columns hold values this server validated before writing them, so they are read back as is.
 export function toOrder(row: SqlRow): OrderRecord {

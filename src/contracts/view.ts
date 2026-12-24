@@ -47,6 +47,18 @@ export const receiptViewSchema = z.object({
   creditedAmount: decimalAmountSchema,
   explorerUrl: z.string().optional(),
 })
+export const refundStateSchema = z.enum([
+  'REQUESTED',
+  'SUBMITTED',
+  'UNKNOWN',
+  'CONFIRMED',
+  'FAILED',
+])
+export const refundViewSchema = z.object({
+  state: refundStateSchema,
+  transactionHash: z.string().optional(),
+  explorerUrl: z.string().optional(),
+})
 export const orderViewSchema = z.object({
   id: z.string(),
   bookingRef: z.string(),
@@ -63,6 +75,7 @@ export const orderViewSchema = z.object({
   participants: z.array(participantViewSchema),
   plans: z.array(planViewSchema),
   receipt: receiptViewSchema.optional(),
+  refund: refundViewSchema.optional(),
   backupReleased: z.boolean(),
   viewerId: participantIdSchema.optional(),
   viewerRole: z.enum(['merchant', 'participant', 'observer']),
@@ -71,6 +84,7 @@ export const orderViewSchema = z.object({
 export type LegView = z.infer<typeof legViewSchema>
 export type PlanView = z.infer<typeof planViewSchema>
 export type ReceiptView = z.infer<typeof receiptViewSchema>
+export type RefundView = z.infer<typeof refundViewSchema>
 export type OrderView = z.infer<typeof orderViewSchema>
 export type AttemptStage = z.infer<typeof attemptStageSchema>
 export type OrderStatus = z.infer<typeof orderStatusSchema>
