@@ -244,3 +244,21 @@ test('An unfunded channel is reported instead of failing the request', async (t)
     detail: 'fee channel is not funded yet',
   })
 })
+
+test('A payer learns about a short balance before anyone signs', async (t) => {
+  const app = await start(t)
+  const { path, session, guests } = await openBooking(app, 'SHORT')
+  const read = (cookie: string) => app.send('GET', `${path}/readiness`, undefined, { cookie })
+  app.harness.network.setReadiness({ spendable: false, recipientsReady: true })
+  assert.deepEqual((await read(String(guests.ege))).body, {
+    plans: [
+      { variant: 'A', payable: false },
+      { variant: 'B', payable: false },
+    ],
+  })
+  app.harness.network.setReadiness({ spendable: true, recipientsReady: true })
+  assert.deepEqual((await read(String(guests.deniz))).body, {
+    plans: [{ variant: 'A', payable: true }],
+  })
+  assert.equal((await read(session.cookie)).status, 403)
+})

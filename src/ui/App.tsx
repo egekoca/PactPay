@@ -232,6 +232,7 @@ function Screens({
         phrases={phrases}
         language={language}
         wallet={wallet}
+        fundTestAccount={fundTestAccount}
       />
     )
   return (

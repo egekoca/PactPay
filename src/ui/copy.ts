@@ -122,6 +122,9 @@ export const copy = {
     timeLeft: 'Kalan süre:',
     windowClosed: 'Süresi doldu',
     technical: 'Teknik ayrıntılar',
+    shortBalance: 'Bu cüzdanın bakiyesi şu plan için yetersiz görünüyor:',
+    getTestMoney: 'Testnet XLM al',
+    testMoneyFailed: 'Test parası alınamadı. Bu cüzdan daha önce test parası almış olabilir.',
   },
   en: {
     brandTagline: 'One booking. Two payment plans. At most one can settle.',
@@ -242,6 +245,9 @@ export const copy = {
     timeLeft: 'Time left',
     windowClosed: 'Expired',
     technical: 'Technical details',
+    shortBalance: 'This wallet seems to hold too little for:',
+    getTestMoney: 'Get Testnet XLM',
+    testMoneyFailed: 'Test money was not sent. This wallet may have received it before.',
   },
 } as const
 

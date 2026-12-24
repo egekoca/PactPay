@@ -6,6 +6,7 @@ import {
   membershipSchema,
   type PlanVariant,
   planBodySchema,
+  readinessSchema,
   refundOfferSchema,
 } from '../contracts/order.ts'
 import { problemSchema } from '../contracts/problem.ts'
@@ -93,6 +94,8 @@ export function createApi(seat?: string) {
     redeemInvite: (code: string) => call('/v1/invites/redeem', json({ code }), membershipSchema),
     bindAddress: (orderId: string, address: string) =>
       call(`/v1/orders/${orderId}/participants`, json({ address }), acknowledged),
+    readReadiness: (orderId: string) =>
+      call(`/v1/orders/${orderId}/readiness`, get, readinessSchema),
     readPlan: (orderId: string, variant: PlanVariant) =>
       call(`/v1/orders/${orderId}/plans/${variant}`, get, planBodySchema),
     approve: (bodyHash: string, participantId: string, variant: PlanVariant, signedXdr: string) =>

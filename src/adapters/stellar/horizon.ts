@@ -21,7 +21,14 @@ type AssetRow = Readonly<{
   asset_issuer?: string | undefined
 }>
 type EffectRow = AssetRow & Readonly<{ type: string; account?: string; amount?: string }>
-type BalanceRow = AssetRow & Readonly<{ balance: string; is_authorized?: boolean }>
+type BalanceRow = AssetRow &
+  Readonly<{ balance: string; selling_liabilities?: string; is_authorized?: boolean }>
+type AccountRow = Readonly<{
+  balances: readonly BalanceRow[]
+  subentry_count: number
+  num_sponsoring: number
+  num_sponsored: number
+}>
 type HorizonError = Readonly<{
   response?: {
     status?: number
@@ -30,6 +37,7 @@ type HorizonError = Readonly<{
 }>
 
 const freshnessWindowSeconds = 120
+const baseReserveUnits = 5_000_000n
 const includedFailure = 'tx_failed'
 
 export function createServer(config: StellarConfig): Horizon.Server {
@@ -153,11 +161,19 @@ function balanceUnits(balance: string): bigint {
   }
 }
 
-function hasHeadroom(rows: readonly BalanceRow[], asset: AssetRef, needUnits: bigint): boolean {
-  const row = rows.find((entry) => sameAsset(assetOf(entry, asset.network), asset))
-  if (!row) return false
-  if (row.is_authorized === false) return false
-  return balanceUnits(row.balance) >= needUnits
+// XLM has a floor the network never lets a payment cross: two base reserves for the account and
+// one for each entry it owns or sponsors.
+function lockedUnits(account: AccountRow, asset: AssetRef): bigint {
+  if (!isNativeAsset(asset)) return 0n
+  const { subentry_count, num_sponsoring, num_sponsored } = account
+  return BigInt(2 + subentry_count + num_sponsoring - num_sponsored) * baseReserveUnits
+}
+
+export function canSpend(account: AccountRow, asset: AssetRef, needUnits: bigint): boolean {
+  const row = account.balances.find((entry) => sameAsset(assetOf(entry, asset.network), asset))
+  if (!row || row.is_authorized === false) return false
+  const offered = balanceUnits(row.selling_liabilities ?? '0')
+  return balanceUnits(row.balance) - offered - lockedUnits(account, asset) >= needUnits
 }
 
 async function payerReady(
@@ -168,7 +184,7 @@ async function payerReady(
 ): Promise<boolean> {
   try {
     const account = await server.loadAccount(address)
-    return hasHeadroom(account.balances, asset, needUnits)
+    return canSpend(account, asset, needUnits)
   } catch {
     return false
   }

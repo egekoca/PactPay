@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { submitApproval } from '../../application/approvals.ts'
 import { bindAddress, redeemInvite } from '../../application/membership.ts'
+import { readOwnReadiness } from '../../application/readiness.ts'
 import { planRecordOf } from '../../application/snapshot.ts'
 import { approvalSchema, joinOrderSchema, redeemInviteSchema } from '../../contracts/order.ts'
 import { payerShare } from '../../domain/terms.ts'
@@ -51,6 +52,19 @@ async function postAddress(
   const result = await bindAddress(context.container.services, member, parsed.data.address)
   if (!result.ok) return refuse(reply, result)
   return reply.send(result.value)
+}
+
+async function getReadiness(
+  context: RouteContext,
+  request: FastifyRequest<OrderRoute>,
+  reply: FastifyReply,
+) {
+  const member = memberOf(request, context.sessions)
+  if (!member || member.orderId !== request.params.id) {
+    return problem(reply, 403, 'forbidden', 'this session cannot act in this order')
+  }
+  const result = await readOwnReadiness(context.container.services, member)
+  return result.ok ? reply.send(result.value) : refuse(reply, result)
 }
 
 async function getPlanBody(
@@ -122,6 +136,9 @@ export function registerParticipantRoutes(
   app.post('/v1/invites/redeem', (request, reply) => postRedeem(context, request, reply))
   app.post<OrderRoute>('/v1/orders/:id/participants', (request, reply) =>
     postAddress(context, request, reply),
+  )
+  app.get<OrderRoute>('/v1/orders/:id/readiness', (request, reply) =>
+    getReadiness(context, request, reply),
   )
   app.get<PlanBodyRoute>('/v1/orders/:id/plans/:variant', (request, reply) =>
     getPlanBody(context, request, reply),

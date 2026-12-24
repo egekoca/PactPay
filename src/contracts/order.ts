@@ -72,6 +72,9 @@ export const planBodySchema = z.object({
   unsignedXdr: z.string(),
   networkPassphrase: z.string(),
 })
+export const readinessSchema = z.object({
+  plans: z.array(z.object({ variant: planVariantSchema, payable: z.boolean() })),
+})
 export const demoOrderSchema = z.object({ orderId: z.string().nullable() })
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>
