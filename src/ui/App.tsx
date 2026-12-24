@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { PactPayLogo } from '../brand/PactPayLogo.tsx'
 import type { EvidenceCheck } from '../contracts/evidence.ts'
+import type { DrawQr } from '../contracts/qr.ts'
 import type { FundTestAccount, OpenTestMerchant, OpenTrialWallets } from '../contracts/trial.ts'
 import type { WalletSigner } from '../contracts/wallet.ts'
 import { Evidence } from './components/Evidence.tsx'
@@ -20,6 +21,7 @@ export type AppProps = {
   openTrialWallets: OpenTrialWallets
   fundTestAccount: FundTestAccount
   openTestMerchant: OpenTestMerchant
+  drawQr: DrawQr
   check: EvidenceCheck
   wallet: WalletSigner
   initialCode: string | undefined
@@ -199,6 +201,7 @@ function Screens({
   check,
   openTrialWallets,
   openTestMerchant,
+  drawQr,
   fundTestAccount,
   screen,
   language,
@@ -215,6 +218,7 @@ function Screens({
         language={language}
         fundTestAccount={fundTestAccount}
         openTestMerchant={openTestMerchant}
+        drawQr={drawQr}
         wallet={wallet}
         onTrial={onTrial}
       />
@@ -222,6 +226,7 @@ function Screens({
   if (entry.room)
     return (
       <PaymentRoom
+        api={entry.room.api}
         orderId={entry.room.orderId}
         participantId={entry.room.participantId}
         phrases={phrases}

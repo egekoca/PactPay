@@ -4,6 +4,7 @@ import type { Language, Phrases } from '../copy.ts'
 import { formatAmount, unitOf } from '../format.ts'
 import { useCountUp } from '../useCountUp.ts'
 import { useTilt } from '../useTilt.ts'
+import { Countdown } from './Countdown.tsx'
 import { SigningFacts } from './Facts.tsx'
 
 export type PlanCardProps = {
@@ -122,6 +123,7 @@ export function PlanCard({
         <h2 id={`plan-${plan.variant}`}>{`Plan ${plan.variant}`}</h2>
         <SignatureRing signed={plan.signedBy.length} required={plan.requiredPayers.length} />
       </header>
+      <Countdown plan={plan} phrases={phrases} />
       {myLeg ? (
         <ShareAmount leg={myLeg} order={order} language={language} />
       ) : (

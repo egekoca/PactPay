@@ -1,11 +1,18 @@
 import { useCallback, useState } from 'react'
 import type { PlanVariant } from '../contracts/order.ts'
 import type { WalletConnection, WalletSigner } from '../contracts/wallet.ts'
-import { api } from './api.ts'
+import type { Api } from './api.ts'
 import type { Phrases } from './copy.ts'
 import { failureText } from './failureText.ts'
 import { walletText } from './walletText.ts'
 
+export type SigningScope = Readonly<{
+  api: Api
+  orderId: string
+  participantId: string
+  wallet: WalletSigner
+  phrases: Phrases
+}>
 export type Signing = Readonly<{
   connection: WalletConnection | undefined
   message: string
@@ -14,11 +21,12 @@ export type Signing = Readonly<{
   sign: (variant: PlanVariant, bodyHash: string) => void
 }>
 
-async function openWallet(
-  orderId: string,
-  wallet: WalletSigner,
-  phrases: Phrases,
-): Promise<Readonly<{ connection: WalletConnection | undefined; message: string }>> {
+async function openWallet({
+  api,
+  orderId,
+  wallet,
+  phrases,
+}: SigningScope): Promise<Readonly<{ connection: WalletConnection | undefined; message: string }>> {
   const result = await wallet.connect()
   if (!result.ok) return { connection: undefined, message: walletText(result.error, phrases) }
   const bound = await api.bindAddress(orderId, result.value.address)
@@ -27,18 +35,15 @@ async function openWallet(
     : { connection: undefined, message: failureText(bound.error, phrases) }
 }
 
-type SignRequest = Readonly<{
-  orderId: string
-  participantId: string
-  variant: PlanVariant
-  bodyHash: string
-  address: string
-  wallet: WalletSigner
-  phrases: Phrases
-}>
+type SignRequest = SigningScope &
+  Readonly<{
+    variant: PlanVariant
+    bodyHash: string
+    address: string
+  }>
 
 export async function signPlan(request: SignRequest): Promise<string> {
-  const body = await api.readPlan(request.orderId, request.variant)
+  const body = await request.api.readPlan(request.orderId, request.variant)
   if (!body.ok) return failureText(body.error, request.phrases)
   if (body.value.variant !== request.variant || body.value.bodyHash !== request.bodyHash)
     return request.phrases.planChanged
@@ -47,7 +52,7 @@ export async function signPlan(request: SignRequest): Promise<string> {
     networkPassphrase: body.value.networkPassphrase,
   })
   if (!signed.ok) return walletText(signed.error, request.phrases)
-  const sent = await api.approve(
+  const sent = await request.api.approve(
     body.value.bodyHash,
     request.participantId,
     request.variant,
@@ -56,27 +61,23 @@ export async function signPlan(request: SignRequest): Promise<string> {
   return sent.ok ? '' : failureText(sent.error, request.phrases)
 }
 
-export function useSigning(
-  orderId: string,
-  participantId: string,
-  wallet: WalletSigner,
-  phrases: Phrases,
-): Signing {
+export function useSigning(scope: SigningScope): Signing {
+  const { api, orderId, participantId, wallet, phrases } = scope
   const [connection, setConnection] = useState<WalletConnection | undefined>(undefined)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
 
   const connect = useCallback(async () => {
     setMessage('')
-    const opened = await openWallet(orderId, wallet, phrases)
+    const opened = await openWallet({ api, orderId, participantId, wallet, phrases })
     setMessage(opened.message)
     if (opened.connection) setConnection(opened.connection)
-  }, [orderId, phrases, wallet])
+  }, [api, orderId, participantId, phrases, wallet])
 
   const runSign = useCallback(
     (variant: PlanVariant, bodyHash: string, address: string) =>
-      signPlan({ orderId, participantId, variant, bodyHash, address, wallet, phrases }),
-    [orderId, participantId, phrases, wallet],
+      signPlan({ api, orderId, participantId, variant, bodyHash, address, wallet, phrases }),
+    [api, orderId, participantId, phrases, wallet],
   )
 
   const sign = useCallback(

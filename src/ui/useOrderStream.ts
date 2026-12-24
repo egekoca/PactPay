@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { OrderView } from '../contracts/view.ts'
-import { api, streamOrder } from './api.ts'
+import type { Api } from './api.ts'
 
 const pollMs = 6000
 
-export function useOrderStream(orderId: string | undefined): OrderView | undefined {
+export function useOrderStream(api: Api, orderId: string | undefined): OrderView | undefined {
   const [order, setOrder] = useState<OrderView | undefined>(undefined)
   useEffect(() => {
     if (!orderId) return undefined
@@ -15,7 +15,7 @@ export function useOrderStream(orderId: string | undefined): OrderView | undefin
     }
     void read()
     // Every client reads the same server built view, so a refresh never loses a signature.
-    const stream = streamOrder(orderId, (next) => {
+    const stream = api.streamOrder(orderId, (next) => {
       if (active) setOrder(next)
     })
     // A serverless host cuts a long stream at its time limit. Polling keeps the room correct
@@ -26,6 +26,6 @@ export function useOrderStream(orderId: string | undefined): OrderView | undefin
       clearInterval(timer)
       stream.close()
     }
-  }, [orderId])
+  }, [api, orderId])
   return order
 }

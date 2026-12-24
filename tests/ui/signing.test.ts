@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { WalletSigner } from '../../src/contracts/wallet.ts'
+import { api } from '../../src/ui/api.ts'
 import { copy } from '../../src/ui/copy.ts'
 import { signPlan } from '../../src/ui/useSigning.ts'
 
@@ -27,6 +28,7 @@ test('A newer plan cannot open the wallet from an older review screen', async (c
     },
   }
   const request = {
+    api,
     variant: 'A',
     orderId: 'order',
     participantId: 'payer',

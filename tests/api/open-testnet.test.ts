@@ -121,6 +121,9 @@ test('One browser can hold separate seats and a seat never borrows another role'
   )
   assert.equal((await send('POST', `${path}/attempts`, {}, seat('ege', jar))).status, 403)
   assert.equal((await send('GET', path, undefined, seat('emir', jar))).status, 403)
+  // An event stream cannot send headers, so it may name its seat in the address instead.
+  const named = await send('GET', `${path}?seat=ege`, undefined, { cookie: jar })
+  assert.equal(named.body.viewerRole, 'participant')
 })
 
 async function openBooking(

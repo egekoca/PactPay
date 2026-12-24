@@ -11,7 +11,8 @@ export function FactRow({ label, value, mono }: { label: string; value: string; 
   )
 }
 
-// Everything the signature actually commits to is shown before the wallet opens.
+// What a guest must check before signing stays in view. The rest of what the signature commits to
+// is one click away.
 export function SigningFacts({
   order,
   plan,
@@ -24,19 +25,28 @@ export function SigningFacts({
   language: Language
 }) {
   return (
-    <dl className="facts">
-      <FactRow label={phrases.recipient} value={order.destination} mono />
-      <FactRow label={phrases.asset} value={order.targetAssetLabel} mono />
-      <FactRow label={phrases.network} value={order.network} />
-      {plan.startSeconds && plan.endSeconds ? (
-        <FactRow
-          label={phrases.window}
-          value={windowLabel(plan.startSeconds, plan.endSeconds, language)}
-        />
+    <>
+      <dl className="facts">
+        <FactRow label={phrases.recipient} value={order.destination} mono />
+        <FactRow label={phrases.asset} value={order.targetAssetLabel} mono />
+        <FactRow label={phrases.network} value={order.network} />
+        {plan.startSeconds && plan.endSeconds ? (
+          <FactRow
+            label={phrases.window}
+            value={windowLabel(plan.startSeconds, plan.endSeconds, language)}
+          />
+        ) : null}
+      </dl>
+      {order.channel && order.sequence && plan.bodyHash ? (
+        <details className="technical">
+          <summary>{phrases.technical}</summary>
+          <dl className="facts">
+            <FactRow label={phrases.channel} value={order.channel} mono />
+            <FactRow label={phrases.sequence} value={order.sequence} />
+            <FactRow label={phrases.bodyHash} value={plan.bodyHash} mono />
+          </dl>
+        </details>
       ) : null}
-      {order.channel ? <FactRow label={phrases.channel} value={order.channel} mono /> : null}
-      {order.sequence ? <FactRow label={phrases.sequence} value={order.sequence} /> : null}
-      {plan.bodyHash ? <FactRow label={phrases.bodyHash} value={plan.bodyHash} mono /> : null}
-    </dl>
+    </>
   )
 }

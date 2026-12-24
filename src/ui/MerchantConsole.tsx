@@ -1,7 +1,10 @@
 import { useState } from 'react'
+import type { DrawQr } from '../contracts/qr.ts'
 import type { FundTestAccount, OpenTestMerchant } from '../contracts/trial.ts'
 import type { OrderView } from '../contracts/view.ts'
 import type { WalletSigner } from '../contracts/wallet.ts'
+import { Countdown } from './components/Countdown.tsx'
+import { Failure } from './components/Failure.tsx'
 import { InviteList } from './components/InviteList.tsx'
 import { OrderForm } from './components/OrderForm.tsx'
 import { ReceiptCard } from './components/Receipt.tsx'
@@ -10,7 +13,12 @@ import { StatusLine, stageLabel } from './components/Status.tsx'
 import type { Language, Phrases } from './copy.ts'
 import { formatAmount, unitOf, windowLabel } from './format.ts'
 import { defaultDraft } from './orderDraft.ts'
-import { type MerchantAction, useMerchantOrder } from './useMerchantOrder.ts'
+import {
+  type MerchantAction,
+  type MerchantOrder,
+  merchantApi,
+  useMerchantOrder,
+} from './useMerchantOrder.ts'
 import { useOrderStream } from './useOrderStream.ts'
 import { useTestMerchant } from './useTestMerchant.ts'
 
@@ -21,6 +29,7 @@ export type MerchantConsoleProps = {
   openTestMerchant: OpenTestMerchant
   onTrial: () => void
   wallet: WalletSigner
+  drawQr: DrawQr
 }
 
 function PlanRows({
@@ -39,6 +48,7 @@ function PlanRows({
           <span>{`Plan ${plan.variant}`}</span>
           <span>{`${plan.signedBy.length} / ${plan.requiredPayers.length} ${phrases.signatures}`}</span>
           <span className="note">{windowLabel(plan.startSeconds, plan.endSeconds, language)}</span>
+          <Countdown plan={plan} phrases={phrases} />
         </li>
       ))}
     </ul>
@@ -160,6 +170,40 @@ function TestAccount({
   )
 }
 
+function OpenOrder({
+  order,
+  phrases,
+  language,
+  merchant,
+  wallet,
+}: {
+  order: OrderView
+  phrases: Phrases
+  language: Language
+  merchant: MerchantOrder
+  wallet: WalletSigner
+}) {
+  return (
+    <>
+      <OrderPanel
+        order={order}
+        phrases={phrases}
+        language={language}
+        busy={merchant.busy}
+        onAction={merchant.act}
+      />
+      <RefundPanel
+        order={order}
+        phrases={phrases}
+        busy={merchant.busy}
+        onRefund={() => merchant.refund(order, wallet)}
+        onRecheck={() => merchant.act('reconcile')}
+      />
+      <Failure message={merchant.message} />
+    </>
+  )
+}
+
 export function MerchantConsole({
   phrases,
   language,
@@ -167,6 +211,7 @@ export function MerchantConsole({
   openTestMerchant,
   onTrial,
   wallet,
+  drawQr,
 }: MerchantConsoleProps) {
   const [draft, setDraft] = useState(defaultDraft)
   const [key, setKey] = useState('')
@@ -174,7 +219,7 @@ export function MerchantConsole({
   const test = useTestMerchant(openTestMerchant, (destination) =>
     setDraft((current) => ({ ...current, destination })),
   )
-  const order = useOrderStream(merchant.orderId)
+  const order = useOrderStream(merchantApi, merchant.orderId)
   const signer = test.merchant?.address === order?.destination ? test.merchant?.wallet : wallet
   return (
     <div className="sheet">
@@ -184,33 +229,30 @@ export function MerchantConsole({
           testAccount={<TestAccount phrases={phrases} state={test.state} onStart={test.start} />}
           draft={draft}
           phrases={phrases}
-          message={merchant.message}
+          message={order ? '' : merchant.message}
           busy={merchant.busy}
           onChange={setDraft}
           merchantKey={key}
           onKey={setKey}
           onSubmit={() => merchant.create(key, draft)}
         />
-        <InviteList invites={merchant.invites} phrases={phrases} origin={window.location.origin} />
+        <InviteList
+          invites={merchant.invites}
+          order={order}
+          phrases={phrases}
+          origin={window.location.origin}
+          drawQr={drawQr}
+        />
       </div>
       <div>
         {order ? (
-          <>
-            <OrderPanel
-              order={order}
-              phrases={phrases}
-              language={language}
-              busy={merchant.busy}
-              onAction={merchant.act}
-            />
-            <RefundPanel
-              order={order}
-              phrases={phrases}
-              busy={merchant.busy}
-              onRefund={() => merchant.refund(order, signer ?? wallet)}
-              onRecheck={() => merchant.act('reconcile')}
-            />
-          </>
+          <OpenOrder
+            order={order}
+            phrases={phrases}
+            language={language}
+            merchant={merchant}
+            wallet={signer ?? wallet}
+          />
         ) : null}
       </div>
     </div>

@@ -25,6 +25,7 @@ if (root) {
       wallet={createVarialSigner()}
       initialCode={code}
       fundTestAccount={fundTestAccount}
+      drawQr={async (text) => (await import('../adapters/qr/qr.ts')).drawQr(text)}
       openTestMerchant={async () =>
         (await import('../adapters/wallet/testWallet.ts')).openTestMerchant()
       }

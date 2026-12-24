@@ -23,7 +23,7 @@ type Reader<T> = Readonly<{
 // For calls whose answer the page does not use. The next order view carries the effect.
 const acknowledged: Reader<true> = { safeParse: () => ({ success: true, data: true }) }
 
-function parseJson(raw: string): unknown {
+export function parseJson(raw: string): unknown {
   if (!raw) return {}
   try {
     return JSON.parse(raw)
@@ -72,10 +72,23 @@ const get: RequestInit = { method: 'GET' }
 
 type ReleaseRequest = { variant: 'A' } | { variant: 'B'; inventoryConfirmedFor: string }
 
+export type OrderStream = Readonly<{ close: () => void }>
+
+function openStream(url: string, onOrder: (order: OrderView) => void): OrderStream {
+  const source = new EventSource(url)
+  source.addEventListener('order.updated', (event: MessageEvent<string>) => {
+    const update = orderEventSchema.safeParse(parseJson(event.data))
+    if (update.success) onOrder(update.data.order)
+  })
+  return { close: () => source.close() }
+}
+
 export function createApi(seat?: string) {
   const call = <T>(path: string, init: RequestInit, reader: Reader<T>) =>
     send(seat, path, init, reader)
   return {
+    streamOrder: (orderId: string, onOrder: (order: OrderView) => void) =>
+      openStream(`/v1/orders/${orderId}/events${seat ? `?seat=${seat}` : ''}`, onOrder),
     readOrder: (orderId: string) => call(`/v1/orders/${orderId}`, get, orderViewSchema),
     redeemInvite: (code: string) => call('/v1/invites/redeem', json({ code }), membershipSchema),
     bindAddress: (orderId: string, address: string) =>
@@ -106,14 +119,3 @@ export function createApi(seat?: string) {
 
 export type Api = ReturnType<typeof createApi>
 export const api: Api = createApi()
-
-export type OrderStream = Readonly<{ close: () => void }>
-
-export function streamOrder(orderId: string, onOrder: (order: OrderView) => void): OrderStream {
-  const source = new EventSource(`/v1/orders/${orderId}/events`)
-  source.addEventListener('order.updated', (event: MessageEvent<string>) => {
-    const update = orderEventSchema.safeParse(parseJson(event.data))
-    if (update.success) onOrder(update.data.order)
-  })
-  return { close: () => source.close() }
-}

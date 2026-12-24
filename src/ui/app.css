@@ -476,3 +476,31 @@
 .pp .testAccount {
   margin-top: var(--pp-s4);
 }
+
+.pp .invites li {
+  display: block;
+}
+.pp .inviteLink {
+  display: block;
+  margin-top: var(--pp-s1);
+}
+.pp .qr {
+  display: block;
+  width: min(240px, 100%);
+  padding: var(--pp-s4);
+  background: var(--pp-surface);
+}
+
+.pp .countdown {
+  margin: var(--pp-s2) 0 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pp .technical {
+  margin-top: var(--pp-s3);
+}
+.pp .technical summary {
+  cursor: pointer;
+  padding-block: var(--pp-s2);
+  font-weight: 700;
+}

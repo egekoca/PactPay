@@ -44,10 +44,12 @@ export function readCookie(request: FastifyRequest, name: string): string | unde
   return undefined
 }
 
-// The browser trial plays the merchant and every guest from one page. A seat header picks which
+// One browser may hold the merchant and several guests, each in its own tab. The seat picks which
 // HttpOnly cookie speaks, and each cookie still carries only its own signed role.
 export function sessionCookieName(request: FastifyRequest): string {
-  const seat = request.headers['x-pactpay-seat']
+  // An event stream cannot send headers, so it names its seat in the address.
+  const query = new URL(request.url, 'http://localhost').searchParams.get('seat')
+  const seat = request.headers['x-pactpay-seat'] ?? query
   return typeof seat === 'string' && /^[a-z]{1,12}$/.test(seat)
     ? `${sessionCookie}_${seat}`
     : sessionCookie

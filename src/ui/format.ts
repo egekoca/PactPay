@@ -23,6 +23,13 @@ export function shortAddress(address: string): string {
   return address.length <= 12 ? address : `${address.slice(0, 6)}...${address.slice(-6)}`
 }
 
+export function clockLabel(seconds: number): string {
+  const pad = (value: number) => value.toString().padStart(2, '0')
+  const hours = Math.floor(seconds / 3600)
+  const rest = `${pad(Math.floor(seconds / 60) % 60)}:${pad(seconds % 60)}`
+  return hours > 0 ? `${hours}:${rest}` : rest
+}
+
 export function windowLabel(startSeconds: number, endSeconds: number, language: Language): string {
   if (!startSeconds || !endSeconds) return '-'
   const format = new Intl.DateTimeFormat(language === 'tr' ? 'tr-TR' : 'en-GB', {

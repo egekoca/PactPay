@@ -1,4 +1,5 @@
 import type { WalletSigner } from '../contracts/wallet.ts'
+import type { Api } from './api.ts'
 import { Failure } from './components/Failure.tsx'
 import { PlanCard } from './components/PlanCard.tsx'
 import { ReceiptCard } from './components/Receipt.tsx'
@@ -10,6 +11,7 @@ import { useOrderStream } from './useOrderStream.ts'
 import { type Signing, useSigning } from './useSigning.ts'
 
 export type PaymentRoomProps = {
+  api: Api
   orderId: string
   participantId: string
   phrases: Phrases
@@ -36,14 +38,15 @@ function WalletPanel({ signing, phrases }: { signing: Signing; phrases: Phrases 
 }
 
 export function PaymentRoom({
+  api,
   orderId,
   participantId,
   phrases,
   language,
   wallet,
 }: PaymentRoomProps) {
-  const order = useOrderStream(orderId)
-  const signing = useSigning(orderId, participantId, wallet, phrases)
+  const order = useOrderStream(api, orderId)
+  const signing = useSigning({ api, orderId, participantId, wallet, phrases })
   if (!order) return <p className="note">{phrases.loading}</p>
   const observing = order.viewerRole === 'observer'
   const stage = stageLabel(phrases, order.stage, order.status === 'PAID')

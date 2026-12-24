@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { type OpenTrialWallets, trialGuests } from '../contracts/trial.ts'
 import type { OrderView, PlanView } from '../contracts/view.ts'
+import { Countdown } from './components/Countdown.tsx'
 import { SigningFacts } from './components/Facts.tsx'
 import { Failure } from './components/Failure.tsx'
 import { ReceiptCard } from './components/Receipt.tsx'
@@ -9,6 +10,7 @@ import { StatusLine, stageLabel } from './components/Status.tsx'
 import type { Language, Phrases } from './copy.ts'
 import { formatAmount } from './format.ts'
 import { type TrialPhrases, trialCopy } from './trialCopy.ts'
+import { useNowSeconds } from './useNowSeconds.ts'
 import { type TrialState, useTrial } from './useTrial.ts'
 
 type View = Readonly<{
@@ -21,15 +23,6 @@ type OrderScope = View & Readonly<{ order: OrderView; plan: PlanView }>
 
 // Ledger close times trail the wall clock by a few seconds.
 const ledgerLagSeconds = 7
-
-function useNowSeconds(): number {
-  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000)
-    return () => clearInterval(timer)
-  }, [])
-  return now
-}
 
 function Fault({ trial, text }: Pick<View, 'trial' | 'text'>) {
   if (!trial.fault) return null
@@ -195,6 +188,7 @@ function Room(props: View) {
         <Guests {...scope} />
         <section className="card">
           <h2>{`Plan ${plan.variant}`}</h2>
+          <Countdown plan={plan} phrases={phrases} />
           <SigningFacts order={order} plan={plan} phrases={phrases} language={language} />
         </section>
       </div>
