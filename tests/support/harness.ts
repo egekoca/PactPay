@@ -14,6 +14,7 @@ export type Harness = Readonly<{
   wallets: Readonly<Record<string, Keypair>>
   terms: OrderTerms
   merchantId: string
+  merchant: Keypair
   events: readonly string[]
   signAs: (participantId: string, unsignedXdr: string) => string
   close: () => Promise<void>
@@ -64,6 +65,7 @@ export async function createHarness(): Promise<Harness> {
     wallets,
     terms,
     merchantId,
+    merchant: merchantAccount,
     events,
     signAs: (participantId, unsignedXdr) => {
       const keypair = wallets[participantId]

@@ -46,7 +46,7 @@ Node.js 24. No database daemon, wallet, seed or environment variable is needed f
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund
-npm run check     # policy, lint, strict types, 117 tests, 13 SQL constraint cases, build
+npm run check     # policy, lint, strict types, 124 tests, 13 SQL constraint cases, build
 npm run demo      # offline replay of the archived isolated Stellar Core experiment
 ```
 

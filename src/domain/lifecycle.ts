@@ -4,7 +4,8 @@ export type AttemptStage =
 
 const attemptMoves: Readonly<Record<AttemptStage, readonly AttemptStage[]>> = {
   COLLECTING: ['SIGNING', 'EXPIRED', 'VOID'],
-  SIGNING: ['SUBMITTED', 'COLLECTING', 'VOID'],
+  // Nothing was broadcast yet, so a release that cannot be signed may end here.
+  SIGNING: ['SUBMITTED', 'COLLECTING', 'FAILED', 'VOID'],
   SUBMITTED: ['SETTLED', 'FAILED', 'UNKNOWN'],
   // An unresolved submission is released only by reading the ledger for the same body hash.
   UNKNOWN: ['SETTLED', 'FAILED'],

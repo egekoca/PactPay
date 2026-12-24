@@ -12,7 +12,7 @@ import {
   submit,
 } from './horizon.ts'
 import { buildPlans, buildRefundBody } from './plans.ts'
-import { assemble, bodyHashOf, verifyApproval } from './signatures.ts'
+import { assemble, bodyHashOf, verifyApproval, verifyRefund } from './signatures.ts'
 
 export function createLedger(config: StellarConfig): LedgerPort {
   return {
@@ -32,6 +32,7 @@ export function createLedger(config: StellarConfig): LedgerPort {
     readiness: (probe) => readReadiness(probe, config),
     quote: (probe) => readQuote(probe, config),
     canReceive: (address, asset) => canReceive(address, asset, config),
+    verifyRefund: async (signedXdr, merchant) => verifyRefund(signedXdr, merchant, config),
     buildRefund: async (request) => {
       const account = await createServer(config).loadAccount(request.merchant)
       // The refund is a brand new transaction from the merchant account, with its own sequence.

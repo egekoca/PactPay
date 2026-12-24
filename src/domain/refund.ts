@@ -1,5 +1,6 @@
 import { parseUnits, sumUnits } from './amount.ts'
 import type { AssetRef } from './asset.ts'
+import type { Credit } from './receipt.ts'
 import { type OrderTerms, type PlanVariant, planOf } from './terms.ts'
 
 export type RefundLeg = Readonly<{ payerId: string; amount: string }>
@@ -32,4 +33,12 @@ export function buildRefund(
     ok: true,
     plan: { asset: terms.targetAsset, from: terms.destination, legs, totalUnits },
   }
+}
+
+const creditKey = ({ destination, asset, amount }: Credit): string =>
+  [destination, asset.network, asset.code, asset.issuer ?? '', parseUnits(amount)].join('|')
+
+export function sameCredits(left: readonly Credit[], right: readonly Credit[]): boolean {
+  const sorted = (credits: readonly Credit[]) => credits.map(creditKey).sort().join('\n')
+  return sorted(left) === sorted(right)
 }

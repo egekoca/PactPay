@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { toOrderTerms } from '../../adapters/view/fromInput.ts'
 import { openAttempt } from '../../application/attempt.ts'
 import { createOrder } from '../../application/createOrder.ts'
-import { publishStep, reconcile } from '../../application/publish.ts'
+import { publishStep, recover } from '../../application/publish.ts'
 import { offerRefund, submitRefund } from '../../application/refunds.ts'
 import { releaseOrder } from '../../application/release.ts'
 import {
@@ -172,7 +172,7 @@ async function postReconcile(
   if (!snapshot) return problem(reply, 404, 'not_found', 'order does not exist')
   if (snapshot.order.merchantId !== merchantId)
     return problem(reply, 403, 'forbidden', 'not the merchant')
-  const report = await reconcile(context.container.services, id)
+  const report = await recover(context.container.services, id)
   if (!report) return reply.send({ stage: 'none', detail: 'nothing to reconcile' })
   const { attemptId, stage, transactionHash, detail } = report
   return reply.send({ attemptId, stage, transactionHash, detail })

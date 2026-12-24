@@ -18,6 +18,10 @@ async function prepareEnvelope(
 ): Promise<Outcome<Readonly<{ signedXdr: string; expectedHash: string }>>> {
   const record = planRecordOf(snapshot, job.variant)
   if (!record) return fail('not_found', 'plan body is missing')
+  const { channelAddress, orderChannel } = services.ledger
+  const channel = snapshot.attempt?.channel
+  if (channel !== channelAddress && channel !== orderChannel(job.orderId))
+    return fail('not_ready', 'this server does not hold the fee channel key')
   const signatures = approvalsOf(snapshot, record).map((entry) => entry.signatureBase64)
   // The channel signs last so an incomplete payer set can never reach the network.
   const signedXdr = await services.ledger.assemble(record.unsignedXdr, signatures, job.orderId)
@@ -85,7 +89,7 @@ export async function publishStep(
   if (!prepared.ok) return recordStage(services, job, 'FAILED', prepared.detail)
   const { expectedHash, signedXdr } = prepared.value
   // The expected hash is persisted before the first byte leaves, so a crash is reconcilable.
-  await services.store.markSubmitting(job.attemptId, expectedHash)
+  if (!(await services.store.markSubmitting(job.attemptId, expectedHash))) return undefined
   const outcome = await services.ledger.submit(signedXdr)
   if ('transactionHash' in outcome && outcome.transactionHash !== expectedHash)
     return recordStage(services, job, 'UNKNOWN', 'unexpected transaction hash', expectedHash)
@@ -131,4 +135,15 @@ export async function reconcile(
     transactionHash: expectedHash,
     detail: found.kind,
   }
+}
+
+// Finishes a release the host interrupted, or re-reads one that already reached the network.
+export async function recover(
+  services: Services,
+  orderId: string,
+): Promise<PublishReport | undefined> {
+  const snapshot = await services.store.readSnapshot(orderId)
+  return snapshot?.attempt?.stage === 'SIGNING'
+    ? publishStep(services, orderId)
+    : reconcile(services, orderId)
 }

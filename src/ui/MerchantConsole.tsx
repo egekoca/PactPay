@@ -41,26 +41,27 @@ function PlanRows({
 function Actions({
   order,
   phrases,
+  busy,
   onAction,
 }: {
   order: OrderView
+  busy: boolean
   phrases: Phrases
   onAction: (action: MerchantAction) => void
 }) {
   const [confirmation, setConfirmation] = useState('')
   if (order.status !== 'OPEN') return null
-  if (order.stage === 'UNKNOWN' || order.stage === 'SUBMITTED') {
+  if (order.stage === 'UNKNOWN' || order.stage === 'SUBMITTED' || order.stage === 'SIGNING') {
     return (
-      <button type="button" onClick={() => onAction('reconcile')}>
+      <button type="button" disabled={busy} onClick={() => onAction('reconcile')}>
         {phrases.reconcile}
       </button>
     )
   }
-  if (order.stage === 'SIGNING') return null
   const lastSecond = Math.max(...order.plans.map((plan) => plan.endSeconds))
   if (order.stage !== 'COLLECTING' || lastSecond * 1000 < Date.now()) {
     return (
-      <button type="button" onClick={() => onAction('attempt')}>
+      <button type="button" disabled={busy} onClick={() => onAction('attempt')}>
         {phrases.openAttempt}
       </button>
     )
@@ -71,6 +72,7 @@ function Actions({
       <button
         type="button"
         className="primary"
+        disabled={busy}
         onClick={() => onAction('releaseA')}
       >{`${phrases.release} A`}</button>
       {backup ? (
@@ -85,7 +87,7 @@ function Actions({
           </label>
           <button
             type="button"
-            disabled={confirmation !== backup}
+            disabled={busy || confirmation !== backup}
             onClick={() => {
               setConfirmation('')
               onAction({ inventoryConfirmedFor: backup })
@@ -101,9 +103,11 @@ function OrderPanel({
   order,
   phrases,
   language,
+  busy,
   onAction,
 }: {
   order: OrderView
+  busy: boolean
   phrases: Phrases
   language: Language
   onAction: (action: MerchantAction) => void
@@ -118,7 +122,7 @@ function OrderPanel({
         {`${formatAmount(order.settledAmount, language)} / ${formatAmount(order.targetTotalAmount, language)} ${unit}`}
       </p>
       <PlanRows order={order} phrases={phrases} language={language} />
-      <Actions order={order} phrases={phrases} onAction={onAction} />
+      <Actions order={order} phrases={phrases} busy={busy} onAction={onAction} />
       {order.receipt ? (
         <ReceiptCard receipt={order.receipt} phrases={phrases} language={language} />
       ) : null}
@@ -138,7 +142,7 @@ export function MerchantConsole({
     issuer: '',
     assetCode: 'PPUSD',
   })
-  const merchant = useMerchantOrder(fundTestAccount, phrases.channelUnfunded)
+  const merchant = useMerchantOrder(fundTestAccount, phrases)
   const order = useOrderStream(merchant.orderId)
   return (
     <div className="sheet">
@@ -148,6 +152,7 @@ export function MerchantConsole({
           draft={draft}
           phrases={phrases}
           message={merchant.message}
+          busy={merchant.busy}
           onChange={setDraft}
           onSubmit={() => merchant.create(draft)}
         />
@@ -155,7 +160,13 @@ export function MerchantConsole({
       </div>
       <div>
         {order ? (
-          <OrderPanel order={order} phrases={phrases} language={language} onAction={merchant.act} />
+          <OrderPanel
+            order={order}
+            phrases={phrases}
+            language={language}
+            busy={merchant.busy}
+            onAction={merchant.act}
+          />
         ) : null}
       </div>
     </div>

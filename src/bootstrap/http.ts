@@ -33,7 +33,13 @@ export function readCookie(request: FastifyRequest, name: string): string | unde
   if (!header) return undefined
   for (const part of header.split(';')) {
     const [key, ...rest] = part.trim().split('=')
-    if (key === name) return decodeURIComponent(rest.join('='))
+    if (key !== name) continue
+    try {
+      return decodeURIComponent(rest.join('='))
+    } catch {
+      // A cookie this server wrote always decodes, so anything else is no session.
+      return undefined
+    }
   }
   return undefined
 }

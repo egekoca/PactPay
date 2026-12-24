@@ -13,6 +13,7 @@ export type SettlementFacts = Readonly<{
 }>
 export type ReceiptRejection =
   'not_successful' | 'wrong_network' | 'no_credit' | 'wrong_total' | 'bad_hash'
+export type Credit = Readonly<{ destination: string; asset: AssetRef; amount: string }>
 export type ReceiptCheck =
   | Readonly<{ ok: true; creditedUnits: bigint; transactionHash: string; ledgerSequence: number }>
   | Readonly<{ ok: false; reason: ReceiptRejection }>

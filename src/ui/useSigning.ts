@@ -3,6 +3,7 @@ import type { PlanVariant } from '../contracts/order.ts'
 import type { WalletConnection, WalletSigner } from '../contracts/wallet.ts'
 import { api } from './api.ts'
 import type { Phrases } from './copy.ts'
+import { failureText } from './failureText.ts'
 
 export type Signing = Readonly<{
   connection: WalletConnection | undefined
@@ -25,7 +26,7 @@ async function openWallet(
   const bound = await api.bindAddress(orderId, result.value.address)
   return bound.ok
     ? { connection: result.value, message: '' }
-    : { connection: undefined, message: bound.error.detail }
+    : { connection: undefined, message: failureText(bound.error, phrases) }
 }
 
 type SignRequest = Readonly<{
@@ -40,7 +41,7 @@ type SignRequest = Readonly<{
 
 export async function signPlan(request: SignRequest): Promise<string> {
   const body = await api.readPlan(request.orderId, request.variant)
-  if (!body.ok) return body.error.detail
+  if (!body.ok) return failureText(body.error, request.phrases)
   if (body.value.variant !== request.variant || body.value.bodyHash !== request.bodyHash)
     return request.phrases.planChanged
   const signed = await request.wallet.sign(body.value.unsignedXdr, {
@@ -56,7 +57,7 @@ export async function signPlan(request: SignRequest): Promise<string> {
     request.variant,
     signed.value.signedXdr,
   )
-  return sent.ok ? '' : sent.error.detail
+  return sent.ok ? '' : failureText(sent.error, request.phrases)
 }
 
 export function useSigning(

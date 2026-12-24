@@ -9,6 +9,12 @@ type TimeBounds = Readonly<{ minTime: number; maxTime: number }>
 
 const memoByteLimit = 28
 
+export function fromAsset(asset: Asset, network: AssetRef['network']): AssetRef {
+  return asset.isNative()
+    ? { network, code: 'XLM', issuer: undefined }
+    : { network, code: asset.getCode(), issuer: asset.getIssuer() }
+}
+
 export function toAsset(ref: AssetRef): Asset {
   return isNativeAsset(ref) ? Asset.native() : new Asset(ref.code, ref.issuer ?? '')
 }

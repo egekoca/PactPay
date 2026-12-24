@@ -1,7 +1,9 @@
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import type { FundTestAccount } from '../contracts/trial.ts'
 import { api } from './api.ts'
 import type { OrderDraft } from './components/OrderForm.tsx'
+import type { Phrases } from './copy.ts'
+import { failureText } from './failureText.ts'
 
 export type Invite = Readonly<{ participantId: string; code: string }>
 export type MerchantAction =
@@ -45,56 +47,57 @@ export type MerchantOrder = Readonly<{
   orderId: string | undefined
   invites: readonly Invite[]
   message: string
+  busy: boolean
   create: (draft: OrderDraft) => void
   act: (action: MerchantAction) => void
 }>
 
+// Only the id survives a reload of this tab. Access still comes from the session cookie.
+const openOrderKey = 'pactpay.merchant.order'
+
 export function useMerchantOrder(
   fundTestAccount: FundTestAccount,
-  channelUnfunded: string,
+  phrases: Phrases,
 ): MerchantOrder {
-  const [orderId, setOrderId] = useState<string | undefined>(undefined)
+  const [orderId, setOrderId] = useState(() => sessionStorage.getItem(openOrderKey) ?? undefined)
   const [invites, setInvites] = useState<readonly Invite[]>([])
   const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
 
-  const create = useCallback(
-    async (draft: OrderDraft) => {
-      setMessage('')
-      const session = draft.key ? await api.merchantSession(draft.key) : await api.openTestSession()
-      if (!session.ok) {
-        setMessage(session.error.detail)
-        return
-      }
-      const created = await api.createOrder(
-        sampleOrder(draft, `LIS-${Date.now().toString(36).toUpperCase()}`),
-      )
-      if (!created.ok) {
-        setMessage(created.error.detail)
-        return
-      }
-      setOrderId(created.value.orderId)
-      setInvites(created.value.invites)
-      const { channel } = created.value
-      if (channel && !(await fundTestAccount(channel))) setMessage(channelUnfunded)
-    },
-    [channelUnfunded, fundTestAccount],
-  )
-
-  const act = useCallback(
-    async (action: MerchantAction) => {
-      if (!orderId) return
-      setMessage('')
-      const result = await runAction(orderId, action)
-      if (!result.ok) setMessage(`${result.error.code}: ${result.error.detail}`)
-    },
-    [orderId],
-  )
+  const run = async (work: () => Promise<string>) => {
+    setBusy(true)
+    setMessage('')
+    try {
+      setMessage(await work())
+    } finally {
+      setBusy(false)
+    }
+  }
+  const create = async (draft: OrderDraft) => {
+    const session = draft.key ? await api.merchantSession(draft.key) : await api.openTestSession()
+    if (!session.ok) return failureText(session.error, phrases)
+    const created = await api.createOrder(
+      sampleOrder(draft, `LIS-${Date.now().toString(36).toUpperCase()}`),
+    )
+    if (!created.ok) return failureText(created.error, phrases)
+    const { orderId: createdId, channel } = created.value
+    sessionStorage.setItem(openOrderKey, createdId)
+    setOrderId(createdId)
+    setInvites(created.value.invites)
+    return channel && !(await fundTestAccount(channel)) ? phrases.channelUnfunded : ''
+  }
+  const act = async (action: MerchantAction) => {
+    if (!orderId) return ''
+    const result = await runAction(orderId, action)
+    return result.ok ? '' : failureText(result.error, phrases)
+  }
 
   return {
     orderId,
     invites,
     message,
-    create: (draft) => void create(draft),
-    act: (action) => void act(action),
+    busy,
+    create: (draft) => void run(() => create(draft)),
+    act: (action) => void run(() => act(action)),
   }
 }

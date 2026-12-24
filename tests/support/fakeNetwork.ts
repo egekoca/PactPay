@@ -9,7 +9,12 @@ import {
 import { orderChannel } from '../../src/adapters/stellar/channels.ts'
 import type { StellarConfig } from '../../src/adapters/stellar/config.ts'
 import { buildPlans } from '../../src/adapters/stellar/plans.ts'
-import { assemble, bodyHashOf, verifyApproval } from '../../src/adapters/stellar/signatures.ts'
+import {
+  assemble,
+  bodyHashOf,
+  verifyApproval,
+  verifyRefund,
+} from '../../src/adapters/stellar/signatures.ts'
 import type {
   CreditFacts,
   LedgerPort,
@@ -187,8 +192,9 @@ export function createFakeNetwork(startSeconds = 1_700_000_000): FakeNetwork {
     readiness: async () => readiness,
     quote: async (_probe: QuoteProbe) => quoting,
     canReceive: async () => receiving,
+    verifyRefund: async (signedXdr, merchant) => verifyRefund(signedXdr, merchant, config),
     buildRefund: async (request) => {
-      const builder = new TransactionBuilder(new Account(request.merchant, '500'), {
+      const builder = new TransactionBuilder(new Account(request.merchant, sequence.toString()), {
         networkPassphrase: config.networkPassphrase,
         fee: config.baseFeeStroops,
         timebounds: { minTime: '0', maxTime: String(request.validSeconds) },

@@ -16,7 +16,11 @@ async function boot() {
 }
 
 export default async function handler(request: IncomingMessage, response: ServerResponse) {
-  ready ??= boot()
+  ready ??= boot().catch((error: unknown) => {
+    // A failed start, such as a sleeping database, must not outlive the request that met it.
+    ready = undefined
+    throw error
+  })
   const { app } = await ready
   app.server.emit('request', request, response)
 }

@@ -16,10 +16,10 @@ Bu uçlar `src/bootstrap/app.ts` ve `src/bootstrap/routes/` altında uygulandı.
 | GET /v1/orders/{id}/plans/{variant} | Planda payı olan katılımcı | İmzalanacak işlem gövdesi, özeti ve kişisel tutarlar. |
 | POST /v1/plans/{hash}/approvals | Katılımcı | Kendi imzasını yalnızca beklenen işlem gövdesine ekle. |
 | POST /v1/orders/{id}/release | İşletme | Varyantı açıkça belirt ve uygunluğunu kontrol ederek yayın işini sıraya al. Yayın aynı istekte denenir. |
-| POST /v1/orders/{id}/reconcile | İşletme | Sonucu belirsiz gönderimi beklenen hash ile yeniden oku. Yeni ödeme göndermez. |
+| POST /v1/orders/{id}/reconcile | İşletme | Sonucu belirsiz gönderimi beklenen hash ile yeniden oku. Ağa hiç çıkmadan yarıda kalan yayını en erken 90 saniye sonra tamamlar. |
 | GET /v1/orders/{id}/events | Oda üyesi | SSE durum akışı. Yeniden bağlanmada Last-Event-ID kullan, sürüm boşluğunda güncel durumu yeniden oku. |
 | GET /v1/orders/{id}/receipt | Yetkili taraf | Ağ, başarılı hash, defter numarası ve satıcıya ulaşan toplam. |
-| POST /v1/orders/{id}/refunds | İşletme | Gövdesiz çağrı imzalanacak iade işlemini döner. `signedXdr` ile çağrı onu yayınlar. Sipariş başına tek iade. |
+| POST /v1/orders/{id}/refunds | İşletme | Gövdesiz çağrı imzalanacak iade işlemini döner. `signedXdr` ile çağrı, ödemeler asıl ödeyenlerle birebir eşleşirse onu yayınlar. Yanıt kaybolduysa aynı çağrı sonucu yeniden okur. Sipariş başına tek iade. |
 | GET /v1/demo | Herkes | Oturumsuz okunabilen örnek siparişin kimliği veya `null`. |
 | GET /v1/health | Herkes | Ağ, imzalama durumu, kanal adresi ve depo türü. |
 
@@ -64,7 +64,7 @@ Bu uçlar `src/bootstrap/app.ts` ve `src/bootstrap/routes/` altında uygulandı.
 
 - `Idempotency-Key` sipariş oluşturma ve yayında okunur, isteğe bağlıdır. Aynı aktör ve anahtar farklı gövdeyle gelirse 409. Aynı gövdeyle tekrar, saklanmış yanıtı döndürmez. İkinci sipariş, rezervasyon kimliği kullanıldığı için 409 alır.
 - `If-Match` deneme, imza ve yayın isteklerinde okunur, isteğe bağlıdır. Verilen sürüm güncel değilse 412.
-- Geçersiz gövde, yanlış imza, ihraççı veya tutarda 422. Rol uygun değilse 403. Çok sık istekte 429.
+- Bozuk JSON 400. Geçersiz gövde, yanlış imza, ihraççı veya tutarda 422. Rol uygun değilse 403. Çok sık istekte 429.
 - Yayın isteği kabul edilirse 202. Makbuz yalnızca zincirdeki başarı, alıcı, varlık ve miktar doğrulamasından sonra üretilir.
 - Katılımcı adına otomatik imza atılmaz. Özel anahtar alınmaz. İmzalı zarflar, davet kodları ve kimlik doğrulama sırları URL sorgusuna, analitiğe ve olay akışına girmez.
 - Oturum çerezleri imzalı, HttpOnly ve SameSite=Strict olur. Secure yalnızca `PUBLIC` ağda eklenir. Tarayıcı davet kodunu bağlantı parçasından okuyup POST ile değiştirir, sonra adresi temizler.

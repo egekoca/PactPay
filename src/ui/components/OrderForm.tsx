@@ -12,6 +12,7 @@ export type OrderFormProps = {
   draft: OrderDraft
   phrases: Phrases
   message: string
+  busy: boolean
   onChange: (next: OrderDraft) => void
   onSubmit: () => void
   onTrial: () => void
@@ -21,6 +22,7 @@ export function OrderForm({
   draft,
   phrases,
   message,
+  busy,
   onChange,
   onSubmit,
   onTrial,
@@ -47,7 +49,7 @@ export function OrderForm({
       <input id="issuer" value={draft.issuer} placeholder="G..." onChange={field('issuer')} />
       <label htmlFor="asset-code">{phrases.assetCode}</label>
       <input id="asset-code" value={draft.assetCode} onChange={field('assetCode')} />
-      <button type="button" className="primary" onClick={onSubmit}>
+      <button type="button" className="primary" disabled={busy} onClick={onSubmit}>
         {phrases.openOrder}
       </button>
       <Failure message={message} />

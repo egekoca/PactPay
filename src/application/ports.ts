@@ -1,5 +1,6 @@
 import type { AssetRef, StellarNetwork } from '../domain/asset.ts'
 import type { AttemptStage, OrderStatus } from '../domain/lifecycle.ts'
+import type { Credit } from '../domain/receipt.ts'
 import type { OrderTerms, PaymentLeg, PlanVariant } from '../domain/terms.ts'
 import type { PlanWindows } from '../domain/windows.ts'
 
@@ -129,8 +130,11 @@ export type LookupOutcome =
 export type CreditFacts = Readonly<{
   succeeded: boolean
   ledgerSequence: number
-  credits: readonly Readonly<{ destination: string; asset: AssetRef; amount: string }>[]
+  credits: readonly Credit[]
 }>
+export type RefundVerdict =
+  | Readonly<{ ok: true; bodyHash: string; credits: readonly Credit[] }>
+  | Readonly<{ ok: false; reason: 'malformed' | 'not_a_refund' | 'bad_signature' }>
 
 export type QuoteProbe = Readonly<{
   sourceAsset: AssetRef
@@ -182,6 +186,7 @@ export type LedgerPort = Readonly<{
   readiness: (probe: ReadinessProbe) => Promise<Readiness>
   quote: (probe: QuoteProbe) => Promise<QuoteReading>
   buildRefund: (request: RefundBuild) => Promise<BuiltRefund>
+  verifyRefund: (signedXdr: string, merchant: string) => Promise<RefundVerdict>
   canReceive: (address: string, asset: AssetRef) => Promise<boolean>
 }>
 
@@ -208,11 +213,14 @@ export type Store = Readonly<{
     job: PublishJob,
   ) => Promise<'queued' | 'conflict'>
   claimPublishJob: (orderId?: string) => Promise<PublishJob | undefined>
-  markSubmitting: (attemptId: string, expectedHash: string) => Promise<void>
+  // False when another publisher already moved this attempt towards the network.
+  markSubmitting: (attemptId: string, expectedHash: string) => Promise<boolean>
   markStage: (attemptId: string, stage: AttemptStage) => Promise<void>
   settle: (settlement: SettlementRecord) => Promise<'settled' | 'duplicate'>
   readRefund: (orderId: string) => Promise<RefundRecord | undefined>
   openRefund: (orderId: string) => Promise<'opened' | 'exists'>
+  // False when this order already has a refund on its way, or the hash belongs to another order.
+  startRefund: (orderId: string, transactionHash: string) => Promise<boolean>
   markRefund: (
     orderId: string,
     state: RefundRecord['state'],

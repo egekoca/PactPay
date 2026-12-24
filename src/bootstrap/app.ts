@@ -1,7 +1,9 @@
-import Fastify, { type FastifyInstance } from 'fastify'
+import Fastify, { type FastifyError, type FastifyInstance } from 'fastify'
 import { systemClock } from '../adapters/system/clock.ts'
+import { logLine } from '../adapters/system/log.ts'
 import type { Container } from './container.ts'
 import { createThrottle, problem, readCookie, sessionCookieName } from './http.ts'
+import type { OrderRoute } from './routes/context.ts'
 import { registerMerchantRoutes } from './routes/merchant.ts'
 import { registerParticipantRoutes } from './routes/participant.ts'
 import { registerReadRoutes } from './routes/read.ts'
@@ -12,6 +14,39 @@ export type App = Readonly<{ app: FastifyInstance; sessions: SessionStore }>
 const requestsPerMinute = 120
 const trialsPerMinute = 20
 
+const uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+
+// A documented bodyless POST, such as asking for a refund offer, must not be a parse error.
+function acceptEmptyJson(app: FastifyInstance): void {
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_request, body, done) => {
+    const text = typeof body === 'string' ? body.trim() : ''
+    if (text === '') return done(null, {})
+    try {
+      return done(null, JSON.parse(text))
+    } catch {
+      return done(Object.assign(new Error('body is not valid JSON'), { statusCode: 400 }))
+    }
+  })
+}
+
+function answerFaults(app: FastifyInstance): void {
+  app.addHook<{ Params: Partial<OrderRoute['Params']> }>(
+    'preValidation',
+    async (request, reply) => {
+      const { id } = request.params
+      if (id !== undefined && !uuidPattern.test(id))
+        return problem(reply, 404, 'not_found', 'order does not exist')
+      return undefined
+    },
+  )
+  app.setErrorHandler<FastifyError>((error, _request, reply) => {
+    const status = error.statusCode ?? 500
+    if (status < 500) return problem(reply, status, 'bad_request', error.message)
+    process.stderr.write(`${logLine('error', { event: 'request', reason: error.name })}\n`)
+    return problem(reply, 500, 'internal', 'the request could not be completed')
+  })
+}
+
 export function createApp(container: Container, nowSeconds = systemClock.nowSeconds): App {
   const sessions = createSessionStore(nowSeconds, container.config.sessionSecret)
   const app = Fastify({
@@ -19,16 +54,8 @@ export function createApp(container: Container, nowSeconds = systemClock.nowSeco
     bodyLimit: 262_144,
     trustProxy: container.config.trustProxy,
   })
-  // A documented bodyless POST, such as asking for a refund offer, must not be a parse error.
-  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_request, body, done) => {
-    const text = typeof body === 'string' ? body.trim() : ''
-    if (text === '') return done(null, {})
-    try {
-      return done(null, JSON.parse(text))
-    } catch (error) {
-      return done(error as Error, undefined)
-    }
-  })
+  acceptEmptyJson(app)
+  answerFaults(app)
   const throttle = createThrottle(requestsPerMinute, 60_000, () => nowSeconds() * 1000)
   const trials = createThrottle(trialsPerMinute, 60_000, () => nowSeconds() * 1000)
   app.addHook('onSend', async (_request, reply, payload) => {

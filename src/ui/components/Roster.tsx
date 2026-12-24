@@ -24,13 +24,14 @@ export function Totals({
 }
 
 export function Roster({ order, phrases }: { order: OrderView; phrases: Phrases }) {
-  const main = order.plans.find((plan) => plan.variant === 'A')
   return (
     <section className="card" aria-labelledby="roster-title">
       <h2 id="roster-title">{phrases.participants}</h2>
       <ul className="roster">
         {order.participants.map((participant) => {
-          const signed = main?.signedBy.includes(participant.id) ?? false
+          const plans = order.plans.filter((plan) => plan.signedBy.includes(participant.id))
+          const signed = plans.length > 0
+          const names = plans.map((plan) => plan.variant).join(', ')
           return (
             <li key={participant.id}>
               <span>{participant.displayName}</span>
@@ -39,7 +40,7 @@ export function Roster({ order, phrases }: { order: OrderView; phrases: Phrases 
               </span>
               <StatusBadge
                 kind={signed ? 'signed' : 'waiting'}
-                label={signed ? phrases.signed : phrases.waiting}
+                label={signed ? `${phrases.signed}: ${names}` : phrases.waiting}
               />
             </li>
           )

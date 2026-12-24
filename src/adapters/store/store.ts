@@ -153,15 +153,18 @@ export function createStore(sql: Sql): Store {
       sql.transaction((tx) => queuePublish(tx, attemptId, expectedVersion, job)),
     claimPublishJob: (orderId) => claimJob(sql, orderId),
     markSubmitting: async (attemptId, expectedHash) => {
-      await sql.query(
-        "UPDATE attempts SET expected_hash=$2, stage='SUBMITTED' WHERE id=$1 AND stage='SIGNING'",
+      const moved = await sql.query(
+        `UPDATE attempts SET expected_hash=$2, stage='SUBMITTED'
+         WHERE id=$1 AND stage='SIGNING' RETURNING id`,
         [attemptId, expectedHash],
       )
+      return moved.rows.length === 1
     },
     markStage: (attemptId, stage) => moveStage(sql, attemptId, stage),
     settle: (settlement) => recordSettlement(sql, settlement),
     readRefund: (orderId) => readRefund(sql, orderId),
     openRefund: (orderId) => openRefund(sql, orderId),
+    startRefund: (orderId, transactionHash) => startRefund(sql, orderId, transactionHash),
     markRefund: (orderId, state, transactionHash) =>
       markRefund(sql, orderId, state, transactionHash),
     recordIdempotency: (actorId, operation, key, digest, resultRef) =>
@@ -320,13 +323,17 @@ async function queuePublish(
   return 'queued'
 }
 
+// A host can stop between the claim and the broadcast. Such a claim lapses, and markSubmitting
+// still lets only one publisher through.
 async function claimJob(sql: Sql, orderId: string | undefined): Promise<PublishJob | undefined> {
   const claimed = await sql.query(
     `UPDATE publish_jobs SET claimed_at=now()
      WHERE dedupe_key = (
-       SELECT dedupe_key FROM publish_jobs
-       WHERE claimed_at IS NULL AND ($1::uuid IS NULL OR order_id=$1::uuid)
-       ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+       SELECT job.dedupe_key FROM publish_jobs job JOIN attempts ON attempts.id=job.attempt_id
+       WHERE (job.claimed_at IS NULL OR
+              (attempts.stage='SIGNING' AND job.claimed_at < now() - interval '90 seconds'))
+         AND ($1::uuid IS NULL OR job.order_id=$1::uuid)
+       ORDER BY job.created_at LIMIT 1 FOR UPDATE OF job SKIP LOCKED)
      RETURNING *`,
     [orderId ?? null],
   )
@@ -394,6 +401,20 @@ async function openRefund(sql: Sql, orderId: string): Promise<'opened' | 'exists
     [orderId],
   )
   return written.rows.length === 1 ? 'opened' : 'exists'
+}
+
+async function startRefund(sql: Sql, orderId: string, transactionHash: string): Promise<boolean> {
+  try {
+    const started = await sql.query(
+      `UPDATE refunds SET state='SUBMITTED', tx_hash=$2
+       WHERE order_id=$1 AND state IN ('REQUESTED','FAILED') RETURNING order_id`,
+      [orderId, transactionHash],
+    )
+    return started.rows.length === 1
+  } catch (error) {
+    if (isUniqueViolation(error)) return false
+    throw error
+  }
 }
 
 async function markRefund(
