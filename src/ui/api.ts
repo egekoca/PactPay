@@ -81,8 +81,10 @@ export const api = {
     ),
   openAttempt: (orderId: string) =>
     call(`/v1/orders/${orderId}/attempts`, json({}), (value) => value as { attemptId: string }),
-  release: (orderId: string, variant: 'A' | 'B') =>
-    call(`/v1/orders/${orderId}/release`, json({ variant }), () => true),
+  release: (
+    orderId: string,
+    request: { variant: 'A' } | { variant: 'B'; inventoryConfirmedFor: string },
+  ) => call(`/v1/orders/${orderId}/release`, json(request), () => true),
   reconcile: (orderId: string) =>
     call(`/v1/orders/${orderId}/reconcile`, json({}), (value) => value as { stage: string }),
 }

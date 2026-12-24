@@ -32,6 +32,8 @@ export const copy = {
     openOrder: 'Siparişi aç',
     openAttempt: 'Planları oluştur',
     release: 'Yayına gönder',
+    confirmAvailability:
+      'Yer durumunu yeniden kontrol ettim. Bu rezervasyon Plan B için hâlâ geçerli.',
     reconcile: 'Durumu yeniden oku',
     merchantConsole: 'İşletme paneli',
     room: 'Ödeme odası',
@@ -41,7 +43,8 @@ export const copy = {
     heroTwo: 'İki plan.',
     heroThree: 'Tek tahsilat.',
     heroLead:
-      'Grup rezervasyonunda kimsenin tüm ücreti üstlenmesine gerek kalmadan, farklı varlıklardan tek ödeme alın.',
+      'Kimse rezervasyonun tamamını önden ödemez. Ana planın süresi dolarsa kalan iki kişi yeni paylarını ayrıca onaylayabilir.',
+    backupFlowLabel: 'Plan B’de iki cüzdandan 150’şer PPUSD, işletmeye toplam 300 PPUSD.',
     heroFlowLabel: 'Üç ayrı cüzdandan gelen paylar tek bir işlemde işletmeye ulaşır.',
     merchantReceives: 'İŞLETMEYE ULAŞAN',
     openExample: 'Örnek odayı aç',
@@ -54,6 +57,9 @@ export const copy = {
     backupExplained:
       'Ana plan süresinde tamamlanmazsa bu tutar tahsil edilebilir. İki plan birlikte çalışmaz.',
     noWallet: 'Varial eklentisi bulunamadı. Eklentiyi kurup sayfayı yenileyin.',
+    planChanged: 'Plan değişti. Güncel tutarı ve alıcıyı yeniden inceleyin.',
+    refundAsset:
+      'İade yapılırsa ödediğiniz kaynak varlık yerine işletmenin aldığı varlıkla yapılır.',
     rejected: 'İmza reddedildi.',
     loading: 'Yükleniyor',
     sourceCap: 'Kaynak üst sınırı',
@@ -98,6 +104,7 @@ export const copy = {
     openOrder: 'Create order',
     openAttempt: 'Build plans',
     release: 'Release for publication',
+    confirmAvailability: 'I rechecked availability. The booking is still held for plan B.',
     reconcile: 'Re-read the outcome',
     merchantConsole: 'Merchant console',
     room: 'Payment room',
@@ -107,7 +114,8 @@ export const copy = {
     heroTwo: 'Two plans.',
     heroThree: 'One collection.',
     heroLead:
-      'Take a single payment for a group booking from several assets, without anyone fronting the whole bill.',
+      'Nobody fronts the booking. If the main plan expires, the remaining two guests can each approve a new share.',
+    backupFlowLabel: 'Plan B pays 300 PPUSD to the merchant from two wallets at 150 PPUSD each.',
     heroFlowLabel: 'Shares from three separate wallets reach the merchant in one transaction.',
     merchantReceives: 'MERCHANT RECEIVES',
     openExample: 'Open the example room',
@@ -120,6 +128,8 @@ export const copy = {
     backupExplained:
       'This amount can be collected only if the main plan does not complete in time. The two plans never run together.',
     noWallet: 'The Varial extension was not detected. Install it and reload the page.',
+    planChanged: 'The plan changed. Review the latest amount and recipient before signing.',
+    refundAsset: 'Any refund will be paid in the asset the merchant received.',
     rejected: 'The signature was rejected.',
     loading: 'Loading',
     sourceCap: 'Source cap',

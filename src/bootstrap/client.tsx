@@ -1,9 +1,24 @@
 import { createRoot } from 'react-dom/client'
+import { checkEvidence } from '../adapters/stellar/evidence.ts'
 import { createVarialSigner } from '../adapters/wallet/varial.ts'
 import { App } from '../ui/App.tsx'
 
+window.addEventListener('hashchange', () => {
+  if (new URLSearchParams(window.location.hash.slice(1)).has('code')) window.location.reload()
+})
+
 const root = document.getElementById('root')
 if (root) {
-  const code = new URLSearchParams(window.location.search).get('code') ?? undefined
-  createRoot(root).render(<App wallet={createVarialSigner()} initialCode={code} />)
+  const url = new URL(window.location.href)
+  const fragment = new URLSearchParams(url.hash.slice(1))
+  const code = fragment.get('code') ?? url.searchParams.get('code') ?? undefined
+  if (code !== undefined) {
+    fragment.delete('code')
+    url.hash = fragment.toString()
+    url.searchParams.delete('code')
+    window.history.replaceState(null, '', url)
+  }
+  createRoot(root).render(
+    <App check={checkEvidence} wallet={createVarialSigner()} initialCode={code} />,
+  )
 }

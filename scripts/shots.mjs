@@ -1,12 +1,12 @@
+import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
-import { setTimeout as wait } from 'node:timers/promises'
 import { chromium } from 'playwright'
 import { createApp } from '../src/bootstrap/app.ts'
 import { readConfig } from '../src/bootstrap/config.ts'
 import { createContainer } from '../src/bootstrap/container.ts'
 
 const out = process.argv[2] ?? 'shots'
-const widths = [390, 768, 1440]
+const widths = [360, 390, 768, 1440]
 mkdirSync(out, { recursive: true })
 
 const config = readConfig({ PACTPAY_NETWORK: 'TESTNET', PACTPAY_MERCHANT_KEY: 'shot-key' })
@@ -84,36 +84,70 @@ async function seedOrder(tag) {
   return invites[0]?.code
 }
 
-const browser = await chromium.launch()
-const errors = []
-for (const width of widths) {
-  const page = await browser.newPage({ viewport: { width, height: 900 } })
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(`${width}: ${message.text()}`)
-  })
-  page.on('pageerror', (error) => errors.push(`${width}: ${error.message}`))
-  await page.goto(base, { waitUntil: 'networkidle' })
-  await wait(600)
-  await page.screenshot({ path: `${out}/join-${width}.png`, fullPage: true })
-  const toggle = page.getByRole('button', { name: /paneli|console|odas|room/i }).first()
-  if (await toggle.count()) await toggle.click()
-  await wait(400)
-  await page.screenshot({ path: `${out}/merchant-${width}.png`, fullPage: true })
-  const roomCode = await seedOrder(String(width))
-  if (roomCode) {
-    // The room holds an open server sent events stream, so the network never goes idle.
-    await page.goto(`${base}/?code=${roomCode}`, { waitUntil: 'domcontentloaded' })
-    await wait(2000)
-    await page.screenshot({ path: `${out}/room-${width}.png`, fullPage: true })
-  }
+async function capture(page, name, width) {
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   )
-  console.log(`${width}px horizontal overflow: ${overflow}px`)
-  await page.close()
+  assert.equal(overflow, 0, `${name} at ${width}px overflows by ${overflow}px`)
+  await page.screenshot({ path: `${out}/${name}-${width}.png`, fullPage: true })
 }
-await browser.close()
-await server.close()
-await app.close()
-console.log(errors.length ? `console errors:\n${errors.join('\n')}` : 'no console errors')
-process.exit(0)
+
+async function checkScreens(browser, width, errors) {
+  const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' })
+  page.on('pageerror', (error) => errors.push(`${width}: ${error.name}`))
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(`${width}: browser console error`)
+  })
+  page.setDefaultTimeout(5000)
+  await page.goto(base, { waitUntil: 'networkidle' })
+  await capture(page, 'join', width)
+  const proof = page.getByRole('region', { name: 'Testnet kayıtları' })
+  await proof.getByRole('button', { name: /Plan B/ }).click()
+  assert.equal(await page.locator('.flowNode').count(), 2)
+  await proof.locator('summary').focus()
+  await page.keyboard.press('Enter')
+  assert.equal(
+    await proof.locator('summary').evaluate((node) => getComputedStyle(node).outlineStyle),
+    'solid',
+  )
+  await proof.getByText('6351813').waitFor()
+  await page.getByRole('button', { name: 'EN', exact: true }).click()
+  await page.getByText('Recipient', { exact: true }).waitFor()
+  await capture(page, 'evidence', width)
+  await page.getByRole('button', { name: /Merchant console/i }).click()
+  await capture(page, 'merchant', width)
+  const code = await seedOrder(String(width))
+  assert.ok(code, 'A fresh participant invite is required')
+  let exchanges = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('/v1/invites/redeem')) exchanges++
+  })
+  await page.goto(`${base}/#code=${encodeURIComponent(code)}`, { waitUntil: 'domcontentloaded' })
+  const booking = page.getByRole('heading', { name: `LIZBON-${width}` })
+  await booking.waitFor()
+  assert.ok(!page.url().includes(code), 'Remove the invite from the address bar')
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await booking.waitFor()
+  assert.equal(exchanges, 1, 'Reload must reuse the session')
+  await capture(page, 'room', width)
+  await page.close()
+  console.log(`${width}px passed`)
+}
+
+const browser = await chromium.launch()
+const errors = []
+try {
+  for (const width of widths) await checkScreens(browser, width, errors)
+  assert.deepEqual(errors, [])
+  if (process.argv.includes('--video')) {
+    const { recordWalkthrough } = await import('./walkthrough.mjs')
+    const code = await seedOrder('DEMO')
+    assert.ok(code, 'Demo requires a fresh invite')
+    await recordWalkthrough(browser, base, code, out)
+  }
+} finally {
+  await browser.close()
+  await server.close()
+  await app.close()
+  await container.sql.close()
+}

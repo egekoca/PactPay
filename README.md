@@ -34,7 +34,7 @@ Node.js 24. No database daemon, wallet, seed or environment variable is needed f
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund
-npm run check     # policy, lint, strict types, 85 tests, 13 SQL constraint cases, build
+npm run check     # policy, lint, strict types, 103 tests, 13 SQL constraint cases, build
 npm run demo      # offline replay of the archived isolated Stellar Core experiment
 ```
 
@@ -70,7 +70,7 @@ PACTPAY_CHANNEL_SECRET=S... PACTPAY_NETWORK=TESTNET npm run dev:api
 | `npm run demo` | Offline Stellar evidence replay |
 | `npm run testnet` | Provisions fresh Testnet accounts and records the three protocol scenarios |
 | `npm run testnet:fx` | Builds a Testnet market, settles a mixed asset plan under a signed cap and refunds it |
-| `npm run shots` | Renders the app in headless Chromium at 390, 768 and 1440 px, saves screenshots and reports horizontal overflow |
+| `npm run shots` | Renders the app in headless Chromium at 360, 390, 768 and 1440 px, saves screenshots and reports horizontal overflow |
 | `npm run policy` | Layer boundaries, unsafe patterns and text rules |
 | `npm run format` | Apply formatting and safe fixes |
 | `npm run review` | Internal evidence worksheet. Empty entries have no score. |
@@ -88,7 +88,7 @@ shipped HTTP API and publish worker. Full records are in
 
 | Claim | Evidence |
 | --- | --- |
-| Three wallets fund one booking in one transaction | [`03b2900d...80fe`](https://stellar.expert/explorer/testnet/tx/03b2900dd416f76cec343a18d417a9eb8023a0429b421827dbb17ae836c480fe) ledger 6351994, merchant 0 to 300.0000000 PPUSD |
+| Three wallets fund one booking in one transaction | [`ddd10448...fba9`](https://stellar.expert/explorer/testnet/tx/ddd104487896e462840a2a77970f753b9607ceea8344e6300cee40a4d14dfba9) ledger 6352563, merchant 0 to 300.0000000 PPUSD |
 | A second collection on the same order is refused | `POST /v1/orders/{id}/release` returned 409 `stop:paid` after settlement |
 | The backup plan cannot reuse the consumed sequence | Scenario 1, plan B refused with `tx_bad_seq` after plan A settled |
 | The backup settles alone when the main plan expires | [`af9c7e35...bcda`](https://stellar.expert/explorer/testnet/tx/af9c7e35a1e9c7c3d34177ff2e626ff4314d965eed1e2b7a2a3d4574452cbcda) ledger 6351813, merchant 300 to 600, third payer unchanged at 900 |
@@ -119,7 +119,7 @@ dependency and a CSS gradient fallback when WebGL2 is unavailable. Motion is dec
 field, the flowing wires, the card tilt and the counting amounts all stop under
 `prefers-reduced-motion`, and no state is conveyed by animation alone.
 
-`npm run shots` re-renders these at 390, 768 and 1440 px and fails loudly on horizontal overflow.
+`npm run shots` re-renders these at 360, 390, 768 and 1440 px and fails loudly on horizontal overflow.
 It needs `npx playwright install chromium` once; it is deliberately not part of `npm run check` so
 a clean checkout stays browser free.
 
@@ -163,8 +163,12 @@ db, scripts, tests, design, docs, public
 A mainnet deployment, a merchant pilot and an observed three-person session are not done. The
 browser wallet flow needs a recorded run across three real profiles. Multi-process PostgreSQL race
 testing and a persistent encrypted envelope store are designed but not shipped. The refund flow has
-no screen yet, so the fact that a payer who funded a share in XLM is refunded in the target asset is
-documented but not yet disclosed in the interface. Review dependency and asset licenses before any public release.
+no merchant screen yet and runs through the API only. The payment room does tell each payer that a
+refund arrives in the asset the merchant received.
+
+## License
+
+[MIT](LICENSE). Third party dependencies keep their own licenses.
 
 ## For developers
 

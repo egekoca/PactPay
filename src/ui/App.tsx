@@ -1,16 +1,23 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { PactPayLogo } from '../brand/PactPayLogo.tsx'
+import type { EvidenceCheck } from '../contracts/evidence.ts'
 import type { WalletSigner } from '../contracts/wallet.ts'
+import { Evidence } from './components/Evidence.tsx'
 import { FlowHero } from './components/FlowHero.tsx'
 import { copy, type Language, type Phrases } from './copy.ts'
 import { MerchantConsole } from './MerchantConsole.tsx'
 import { PaymentRoom } from './PaymentRoom.tsx'
+import { records } from './records.ts'
 import { useEntry } from './useEntry.ts'
 import { useNarrowViewport } from './useViewport.ts'
 import '../../design/pactpay.css'
 import './app.css'
 
-export type AppProps = { wallet: WalletSigner; initialCode: string | undefined }
+export type AppProps = {
+  check: EvidenceCheck
+  wallet: WalletSigner
+  initialCode: string | undefined
+}
 
 function LanguageSwitch({
   language,
@@ -51,7 +58,7 @@ function JoinForm({
   const [code, setCode] = useState('')
   return (
     <section className="card">
-      <h1>{phrases.joinWithCode}</h1>
+      <h2>{phrases.joinWithCode}</h2>
       <label htmlFor="invite-code">{phrases.inviteCodeLabel}</label>
       <input
         id="invite-code"
@@ -78,13 +85,8 @@ function JoinForm({
   )
 }
 
-const demoNodes = (phrases: Phrases) => [
-  { id: 'a', label: 'A', amount: '100', source: phrases.direct },
-  { id: 'b', label: 'B', amount: '100', source: phrases.converts },
-  { id: 'c', label: 'C', amount: '100', source: phrases.direct },
-]
-
 function JoinScreen({
+  check,
   phrases,
   language,
   onJoin,
@@ -93,29 +95,45 @@ function JoinScreen({
   message,
 }: {
   phrases: Phrases
-  language: string
+  check: EvidenceCheck
+  language: Language
   onJoin: (code: string) => void
   onExample: () => void
   demoOrderId: string | undefined
   message: string
 }) {
+  const [variant, setVariant] = useState<'A' | 'B'>('A')
+  const record = records[variant]
+  const nodes = Array.from({ length: record.payers }, (_, index) => ({
+    id: String(index),
+    label: String(index + 1),
+    amount: record.share,
+    source: `Plan ${variant}`,
+  }))
   return (
     <>
       <FlowHero
         phrases={phrases}
         language={language}
-        unit="USDC"
+        unit="PPUSD"
         total="300"
-        nodes={demoNodes(phrases)}
+        nodes={nodes}
         settled={false}
       />
-      <div className="sheet">
+      <div className="sheet joinSheet">
         <JoinForm
           phrases={phrases}
           onJoin={onJoin}
           onExample={onExample}
           demoOrderId={demoOrderId}
           message={message}
+        />
+        <Evidence
+          variant={variant}
+          onVariant={setVariant}
+          check={check}
+          phrases={phrases}
+          language={language}
         />
       </div>
     </>
@@ -151,9 +169,12 @@ function TopBar({
   )
 }
 
-export function App({ wallet, initialCode }: AppProps) {
+export function App({ wallet, initialCode, check }: AppProps) {
   const [language, setLanguage] = useState<Language>('tr')
   const [merchant, setMerchant] = useState(false)
+  useEffect(() => {
+    document.documentElement.lang = language
+  }, [language])
   const narrow = useNarrowViewport()
   const phrases = copy[language]
   const entry = useEntry(initialCode)
@@ -181,6 +202,7 @@ export function App({ wallet, initialCode }: AppProps) {
           />
         ) : (
           <JoinScreen
+            check={check}
             phrases={phrases}
             language={language}
             onJoin={entry.join}

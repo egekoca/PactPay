@@ -12,7 +12,7 @@ export type PlanCardProps = {
   language: string
   viewerId: string | undefined
   busy: boolean
-  onSign: (variant: 'A' | 'B') => void
+  onSign: (variant: 'A' | 'B', bodyHash: string) => void
 }
 
 const unitOf = (label: string) => label.split(':')[0] ?? label
@@ -78,7 +78,9 @@ function SourceNote({
   return (
     <>
       <p className="note">{`${phrases.converts} · ${cap}`}</p>
+      <p className="address">{leg.sourceLabel}</p>
       <p className="note">{reference}</p>
+      <p className="note">{phrases.refundAsset}</p>
     </>
   )
 }
@@ -135,8 +137,8 @@ export function PlanCard({
         <button
           type="button"
           className="primary"
-          disabled={busy || alreadySigned || !plan.open}
-          onClick={() => onSign(plan.variant)}
+          disabled={busy || alreadySigned || !plan.open || !plan.bodyHash}
+          onClick={() => plan.bodyHash && onSign(plan.variant, plan.bodyHash)}
         >
           {signLabel(phrases, alreadySigned, myLeg, order, language)}
         </button>

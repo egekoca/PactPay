@@ -105,6 +105,8 @@ export async function lookup(
   const server = createServer(config)
   try {
     const record = await server.transactions().transaction(transactionHash).call()
+    if (record.hash !== transactionHash)
+      return { kind: 'unresolved', detail: 'unexpected transaction hash' }
     if (!record.successful) {
       return { kind: 'included_failure', transactionHash, detail: 'tx_failed' }
     }
@@ -124,6 +126,7 @@ export async function readCredits(
   const server = createServer(config)
   try {
     const record = await server.transactions().transaction(transactionHash).call()
+    if (record.hash !== transactionHash) return undefined
     const effects = await server.effects().forTransaction(transactionHash).limit(200).call()
     const credits = (effects.records as unknown as EffectRow[])
       .filter((row) => row.type === 'account_credited' && row.account && row.amount)

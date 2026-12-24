@@ -20,13 +20,29 @@ export function useEntry(initialCode: string | undefined): Entry {
   const join = useCallback(async (code: string) => {
     setMessage('')
     const result = await api.redeemInvite(code)
-    if (result.ok)
-      setRoom({ orderId: result.value.orderId, participantId: result.value.participantId })
-    else setMessage(result.error.detail)
+    if (result.ok) {
+      const url = new URL(window.location.href)
+      url.hash = new URLSearchParams({ room: result.value.orderId }).toString()
+      window.history.replaceState(null, '', url)
+      setRoom(result.value)
+    } else setMessage(result.error.detail)
   }, [])
 
   useEffect(() => {
-    if (initialCode) void join(initialCode)
+    if (initialCode) {
+      void join(initialCode)
+      return
+    }
+    const roomId = new URLSearchParams(window.location.hash.slice(1)).get('room')
+    if (roomId && /^[a-f0-9-]{36}$/i.test(roomId)) {
+      void api.readOrder(roomId).then((result) => {
+        if (!result.ok) setMessage(result.error.detail)
+        else if (result.value.viewerRole === 'participant' && result.value.viewerId) {
+          const participantId = result.value.viewerId
+          setRoom((current) => current ?? { orderId: roomId, participantId })
+        }
+      })
+    }
     void api.readDemo().then((result) => {
       if (result.ok && result.value.orderId) setDemoOrderId(result.value.orderId)
     })

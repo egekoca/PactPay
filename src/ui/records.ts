@@ -1,0 +1,22 @@
+import type { TestnetRecord } from '../contracts/evidence.ts'
+
+export const records = {
+  A: {
+    hash: 'ddd104487896e462840a2a77970f753b9607ceea8344e6300cee40a4d14dfba9',
+    ledger: 6352563,
+    channel: 'GDAF2EHFQWXB2MTKGIBPTBPYTO3LUZPRKQB3IXJKHOYYPWASI4AQY6ED',
+    recipient: 'GDCUPSUN7CAPGXQ4MRGU7UHPWZIHS7PUE5TFCWQ2BOZLUFSVCJVPK5QV',
+    issuer: 'GDP4ITWWVYU64XPTAUDEGL4E4FSOP46KKRJH5WECJ47AP2AZESDUQRYC',
+    payers: 3,
+    share: '100',
+  },
+  B: {
+    hash: 'af9c7e35a1e9c7c3d34177ff2e626ff4314d965eed1e2b7a2a3d4574452cbcda',
+    ledger: 6351813,
+    channel: 'GALG36UQBZV6VO4LKVCNE7KLQDP3HGVP2QYX227A3J6UK5KC5BKJGLOW',
+    recipient: 'GANVDBURSNAFD2S3T7HGEEXG74GB5T32HGEYKOWFKTKSYQAGKBM22SLO',
+    issuer: 'GB67SYCJL6IQFQAD6ETECA3V3GAUEXHGLH5UH2U7RUZT3T37NNCDZ6Q6',
+    payers: 2,
+    share: '150',
+  },
+} as const satisfies Record<'A' | 'B', TestnetRecord>

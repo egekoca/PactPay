@@ -24,13 +24,14 @@ export async function bindAddress(
   const snapshot = await services.store.readSnapshot(membership.orderId)
   if (!snapshot) return fail('not_found', 'order does not exist')
   if (snapshot.order.status !== 'OPEN') return fail('invalid_state', 'order is closed')
-  if (snapshot.attempt && attemptHoldsChannel(snapshot.attempt.stage)) {
-    return fail('conflict', 'an attempt is already collecting signatures')
-  }
   const participant = snapshot.participants.find(
     (entry) => entry.participantId === membership.participantId,
   )
   if (!participant) return fail('forbidden', 'participant is not part of this order')
+  if (participant.address === address) return succeed(membership)
+  if (snapshot.attempt && attemptHoldsChannel(snapshot.attempt.stage)) {
+    return fail('conflict', 'an attempt is already collecting signatures')
+  }
   const taken = snapshot.participants.some(
     (entry) => entry.address === address && entry.participantId !== membership.participantId,
   )

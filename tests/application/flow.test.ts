@@ -199,10 +199,18 @@ test('The backup settles alone after the main window closes', async (t) => {
   })
   assert.equal(mainRefused.ok, false)
 
+  const backup = snapshot.plans.find((plan) => plan.variant === 'B')
+  assert.ok(backup)
+  const command = { orderId, merchantId: harness.merchantId, variant: 'B' } as const
+  for (const confirmation of [{}, { inventoryConfirmedFor: '0'.repeat(64) }]) {
+    const refused = await releaseOrder(harness.services, { ...command, ...confirmation })
+    assert.equal(refused.ok, false)
+    if (!refused.ok) assert.equal(refused.detail, 'wait:inventory')
+  }
+  assert.equal(await publishStep(harness.services), undefined)
   const released = await releaseOrder(harness.services, {
-    orderId,
-    merchantId: harness.merchantId,
-    variant: 'B',
+    ...command,
+    inventoryConfirmedFor: backup.bodyHash,
   })
   assert.equal(released.ok, true)
   const report = await publishStep(harness.services)
@@ -374,4 +382,75 @@ test('An attempt cannot open until every payer has an address', async (t) => {
   })
   assert.equal(refused.ok, false)
   if (!refused.ok) assert.equal(refused.error, 'not_ready')
+})
+
+test('Reconnecting the same wallet during collection preserves approvals and rejects a switch', async (t) => {
+  const harness = await createHarness()
+  t.after(() => harness.close())
+  const { orderId } = await openOrder(harness, 'RECONNECT')
+  await signPlan(harness, orderId, 'A', ['ege'])
+  const member = { orderId, participantId: 'ege' }
+  const before = await snapshotOf(harness, orderId)
+  const wallet = harness.wallets.ege
+  const other = harness.wallets.emir
+  assert.ok(wallet && other)
+  assert.equal((await bindAddress(harness.services, member, wallet.publicKey())).ok, true)
+  assert.equal((await bindAddress(harness.services, member, other.publicKey())).ok, false)
+  const after = await snapshotOf(harness, orderId)
+  assert.equal(after.order.version, before.order.version)
+  assert.deepEqual(after.approvals, before.approvals)
+})
+
+test('A conflicting network hash stays locked until the original payment is recovered', async (t) => {
+  const harness = await createHarness()
+  t.after(() => harness.close())
+  const { orderId } = await openOrder(harness, 'HASH-CHECK')
+  const { plan } = await signPlan(harness, orderId, 'A', ['ege', 'emir', 'deniz'])
+  await releaseOrder(harness.services, { orderId, merchantId: harness.merchantId, variant: 'A' })
+  const ledger = harness.services.ledger
+  const conflicting = {
+    ...harness.services,
+    ledger: {
+      ...ledger,
+      submit: async (signedXdr: string) => {
+        await ledger.submit(signedXdr)
+        return {
+          kind: 'included_failure',
+          transactionHash: '0'.repeat(64),
+          detail: 'tx_failed',
+        } as const
+      },
+      lookup: async () =>
+        ({ kind: 'settled', transactionHash: '0'.repeat(64), ledgerSequence: 5001 }) as const,
+    },
+  }
+  const report = await publishStep(conflicting)
+  assert.equal(report?.stage, 'UNKNOWN')
+  assert.equal(report?.transactionHash, plan.bodyHash)
+  assert.equal((await reconcile(conflicting, orderId))?.transactionHash, plan.bodyHash)
+  assert.equal((await snapshotOf(harness, orderId)).attempt?.stage, 'UNKNOWN')
+  const recovered = await reconcile(harness.services, orderId)
+  assert.equal(recovered?.stage, 'SETTLED')
+  assert.equal((await snapshotOf(harness, orderId)).settlement?.transactionHash, plan.bodyHash)
+  assert.equal(harness.network.submissions(), 1)
+})
+
+test('Conflicting credit evidence after ledger success never unlocks a second collection', async (t) => {
+  const harness = await createHarness()
+  t.after(() => harness.close())
+  const { orderId } = await openOrder(harness, 'CREDIT-CHECK')
+  await signPlan(harness, orderId, 'A', ['ege', 'emir', 'deniz'])
+  await releaseOrder(harness.services, { orderId, merchantId: harness.merchantId, variant: 'A' })
+  const report = await publishStep({
+    ...harness.services,
+    ledger: {
+      ...harness.services.ledger,
+      credits: async () => ({ succeeded: true, ledgerSequence: 5001, credits: [] }),
+    },
+  })
+  assert.equal(report?.stage, 'UNKNOWN')
+  const retry = await openAttempt(harness.services, { orderId, merchantId: harness.merchantId })
+  assert.equal(retry.ok, false)
+  assert.equal((await reconcile(harness.services, orderId))?.stage, 'SETTLED')
+  assert.equal(harness.network.submissions(), 1)
 })

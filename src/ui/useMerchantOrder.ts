@@ -3,12 +3,15 @@ import { api } from './api.ts'
 import type { OrderDraft } from './components/OrderForm.tsx'
 
 export type Invite = Readonly<{ participantId: string; code: string }>
-export type MerchantAction = 'attempt' | 'releaseA' | 'releaseB' | 'reconcile'
+export type MerchantAction =
+  'attempt' | 'releaseA' | { inventoryConfirmedFor: string } | 'reconcile'
 
 function runAction(orderId: string, action: MerchantAction) {
   if (action === 'attempt') return api.openAttempt(orderId)
   if (action === 'reconcile') return api.reconcile(orderId)
-  return api.release(orderId, action === 'releaseA' ? 'A' : 'B')
+  return action === 'releaseA'
+    ? api.release(orderId, { variant: 'A' })
+    : api.release(orderId, { variant: 'B', ...action })
 }
 
 export function sampleOrder(draft: OrderDraft, bookingRef: string) {

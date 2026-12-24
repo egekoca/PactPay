@@ -124,6 +124,7 @@ async function postRelease(context: Context, request: FastifyRequest, reply: Fas
     orderId: id,
     merchantId,
     variant: parsed.data.variant,
+    inventoryConfirmedFor: parsed.data.inventoryConfirmedFor,
   })
   if (!result.ok) return problem(reply, statusFor(result.error), result.error, result.detail)
   // Publishing runs here as well as in the worker. A serverless host has no background process,

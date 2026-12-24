@@ -26,6 +26,16 @@ async function envelope(
   return succeed({ signedXdr, expectedHash })
 }
 
+async function holdForReconciliation(
+  services: Services,
+  attemptId: string,
+  transactionHash: string,
+  detail: string,
+): Promise<PublishReport> {
+  await services.store.markStage(attemptId, 'UNKNOWN')
+  return { attemptId, stage: 'UNKNOWN', transactionHash, detail }
+}
+
 async function closeOut(
   services: Services,
   job: PublishJob,
@@ -36,28 +46,24 @@ async function closeOut(
   if (!snapshot)
     return { attemptId: job.attemptId, stage: 'UNKNOWN', transactionHash, detail: 'order vanished' }
   const facts = await services.ledger.credits(transactionHash)
-  if (!facts) {
-    await services.store.markStage(job.attemptId, 'UNKNOWN')
-    return {
-      attemptId: job.attemptId,
-      stage: 'UNKNOWN',
+  if (!facts || facts.ledgerSequence !== ledgerSequence) {
+    return holdForReconciliation(
+      services,
+      job.attemptId,
       transactionHash,
-      detail: 'no ledger record',
-    }
+      'missing or conflicting ledger record',
+    )
   }
   const check = verifySettlement(snapshot.order.terms, {
     network: services.ledger.network,
     variant: job.variant,
     succeeded: facts.succeeded,
     transactionHash,
-    ledgerSequence: facts.ledgerSequence || ledgerSequence,
+    ledgerSequence,
     credits: facts.credits,
   })
-  if (!check.ok) {
-    await services.store.markStage(job.attemptId, 'FAILED')
-    services.notifier.publish(job.orderId, snapshot.order.version + 1)
-    return { attemptId: job.attemptId, stage: 'FAILED', transactionHash, detail: check.reason }
-  }
+  if (!check.ok)
+    return holdForReconciliation(services, job.attemptId, transactionHash, check.reason)
   await services.store.settle({
     orderId: job.orderId,
     attemptId: job.attemptId,
@@ -88,6 +94,13 @@ export async function publishStep(services: Services): Promise<PublishReport | u
   // The expected hash is persisted before the first byte leaves, so a crash is reconcilable.
   await services.store.markSubmitting(job.attemptId, prepared.value.expectedHash)
   const outcome = await services.ledger.submit(prepared.value.signedXdr)
+  if ('transactionHash' in outcome && outcome.transactionHash !== prepared.value.expectedHash)
+    return holdForReconciliation(
+      services,
+      job.attemptId,
+      prepared.value.expectedHash,
+      'unexpected transaction hash',
+    )
   if (outcome.kind === 'settled') {
     return closeOut(services, job, outcome.transactionHash, outcome.ledgerSequence)
   }
@@ -109,13 +122,7 @@ export async function publishStep(services: Services): Promise<PublishReport | u
       detail: outcome.detail,
     }
   }
-  await services.store.markStage(job.attemptId, 'UNKNOWN')
-  return {
-    attemptId: job.attemptId,
-    stage: 'UNKNOWN',
-    transactionHash: prepared.value.expectedHash,
-    detail: outcome.detail,
-  }
+  return holdForReconciliation(services, job.attemptId, prepared.value.expectedHash, outcome.detail)
 }
 
 export async function reconcile(
@@ -127,6 +134,13 @@ export async function reconcile(
   if (!snapshot || !attempt?.expectedHash) return undefined
   if (attempt.stage !== 'UNKNOWN' && attempt.stage !== 'SUBMITTED') return undefined
   const found = await services.ledger.lookup(attempt.expectedHash)
+  if ('transactionHash' in found && found.transactionHash !== attempt.expectedHash)
+    return holdForReconciliation(
+      services,
+      attempt.id,
+      attempt.expectedHash,
+      'unexpected transaction hash',
+    )
   const job: PublishJob = {
     attemptId: attempt.id,
     orderId,

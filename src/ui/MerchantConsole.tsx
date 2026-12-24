@@ -33,28 +33,59 @@ function PlanRows({
 }
 
 function Actions({
-  disabled,
+  order,
   phrases,
   onAction,
 }: {
-  disabled: boolean
+  order: OrderView
   phrases: Phrases
   onAction: (action: MerchantAction) => void
 }) {
-  return (
-    <div className="actions">
-      <button type="button" onClick={() => onAction('attempt')} disabled={disabled}>
-        {phrases.openAttempt}
-      </button>
-      <button type="button" className="primary" onClick={() => onAction('releaseA')}>
-        {`${phrases.release} A`}
-      </button>
-      <button type="button" onClick={() => onAction('releaseB')}>
-        {`${phrases.release} B`}
-      </button>
+  const [confirmation, setConfirmation] = useState('')
+  if (order.status !== 'OPEN') return null
+  if (order.stage === 'UNKNOWN' || order.stage === 'SUBMITTED') {
+    return (
       <button type="button" onClick={() => onAction('reconcile')}>
         {phrases.reconcile}
       </button>
+    )
+  }
+  if (order.stage === 'SIGNING') return null
+  if (order.stage !== 'COLLECTING') {
+    return (
+      <button type="button" onClick={() => onAction('attempt')}>
+        {phrases.openAttempt}
+      </button>
+    )
+  }
+  const backup = order.plans.find((plan) => plan.variant === 'B' && plan.open)?.bodyHash
+  return (
+    <div className="actions">
+      <button
+        type="button"
+        className="primary"
+        onClick={() => onAction('releaseA')}
+      >{`${phrases.release} A`}</button>
+      {backup ? (
+        <>
+          <label className="confirmation">
+            <input
+              type="checkbox"
+              checked={confirmation === backup}
+              onChange={(event) => setConfirmation(event.target.checked ? backup : '')}
+            />
+            {phrases.confirmAvailability}
+          </label>
+          <button
+            type="button"
+            disabled={confirmation !== backup}
+            onClick={() => {
+              setConfirmation('')
+              onAction({ inventoryConfirmedFor: backup })
+            }}
+          >{`${phrases.release} B`}</button>
+        </>
+      ) : null}
     </div>
   )
 }
@@ -80,7 +111,7 @@ function OrderPanel({
         {`${formatAmount(order.settledAmount, language)} / ${formatAmount(order.targetTotalAmount, language)} ${unit}`}
       </p>
       <PlanRows order={order} phrases={phrases} language={language} />
-      <Actions disabled={order.stage !== undefined} phrases={phrases} onAction={onAction} />
+      <Actions order={order} phrases={phrases} onAction={onAction} />
       {order.receipt ? (
         <ReceiptCard receipt={order.receipt} phrases={phrases} language={language} />
       ) : null}

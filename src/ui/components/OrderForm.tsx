@@ -22,7 +22,7 @@ export function OrderForm({ draft, phrases, message, onChange, onSubmit }: Order
     <section className="card">
       <h1>{phrases.merchantConsole}</h1>
       <label htmlFor="merchant-key">Merchant key</label>
-      <input id="merchant-key" value={draft.key} onChange={field('key')} />
+      <input id="merchant-key" type="password" value={draft.key} onChange={field('key')} />
       <label htmlFor="destination">{phrases.recipient}</label>
       <input
         id="destination"
@@ -63,7 +63,7 @@ export function InviteList({
         {invites.map((invite) => (
           <li key={invite.participantId}>
             <span>{invite.participantId}</span>
-            <span className="address">{`${origin}/?code=${invite.code}`}</span>
+            <span className="address">{`${origin}/#code=${encodeURIComponent(invite.code)}`}</span>
           </li>
         ))}
       </ul>

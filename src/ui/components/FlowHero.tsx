@@ -13,6 +13,7 @@ export type FlowHeroProps = {
 }
 
 const rows = [64, 148, 232]
+const backupRows = [64, 232]
 const curves = [
   'M 104 64 C 236 64, 268 148, 372 148',
   'M 104 148 L 372 148',
@@ -60,6 +61,9 @@ function Node({
 }
 
 export function FlowHero({ phrases, language, unit, total, nodes, settled }: FlowHeroProps) {
+  const backup = nodes.length === 2
+  const label = backup ? phrases.backupFlowLabel : phrases.heroFlowLabel
+  const positions = backup ? backupRows : rows
   return (
     <section className="hero" aria-labelledby="hero-title">
       <AuroraField />
@@ -72,16 +76,18 @@ export function FlowHero({ phrases, language, unit, total, nodes, settled }: Flo
           </h1>
           <p className="heroLead">{phrases.heroLead}</p>
         </div>
-        <svg className="flow" viewBox="0 0 640 296" role="img" aria-label={phrases.heroFlowLabel}>
-          <title>{phrases.heroFlowLabel}</title>
-          {curves.map((path, index) => (
-            <Wire key={path} path={path} index={index} settled={settled} />
-          ))}
+        <svg className="flow" viewBox="0 0 640 296" role="img" aria-label={label}>
+          <title>{label}</title>
+          {curves
+            .filter((_, index) => !backup || index !== 1)
+            .map((path, index) => (
+              <Wire key={path} path={path} index={index} settled={settled} />
+            ))}
           {nodes.slice(0, 3).map((node, index) => (
             <Node
               key={node.id}
               node={node}
-              top={rows[index] ?? 148}
+              top={positions[index] ?? 148}
               language={language}
               unit={unit}
             />

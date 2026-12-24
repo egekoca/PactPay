@@ -8,6 +8,7 @@ export type ReleaseCommand = Readonly<{
   orderId: string
   merchantId: string
   variant: PlanVariant
+  inventoryConfirmedFor?: string | undefined
 }>
 export type ReleaseResult = Readonly<{ queued: boolean; plan: PlanVariant }>
 
@@ -20,9 +21,15 @@ export async function releaseOrder(
   if (snapshot.order.merchantId !== command.merchantId) return fail('forbidden', 'not the merchant')
   const context = await assembleContext(services, snapshot)
   if (!context) return fail('invalid_state', 'attempt has no context')
+  const backup = snapshot.plans.find((plan) => plan.variant === 'B')
+  const confirmed =
+    command.variant === 'B' &&
+    backup !== undefined &&
+    command.inventoryConfirmedFor === backup.bodyHash
   const decision = decide({
     ...context,
-    backupReleasedByMerchant: context.backupReleasedByMerchant || command.variant === 'B',
+    inventoryHeld: context.inventoryHeld && (command.variant === 'A' || confirmed),
+    backupReleasedByMerchant: command.variant === 'B',
   })
   if (decision.action !== 'prepare_channel_signature') {
     return fail('not_ready', `${decision.action}:${decision.reason}`)

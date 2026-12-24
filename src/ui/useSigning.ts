@@ -8,7 +8,7 @@ export type Signing = Readonly<{
   message: string
   busy: boolean
   connect: () => void
-  sign: (variant: 'A' | 'B') => void
+  sign: (variant: 'A' | 'B', bodyHash: string) => void
 }>
 
 async function openWallet(
@@ -22,22 +22,26 @@ async function openWallet(
     return { connection: undefined, message }
   }
   const bound = await api.bindAddress(orderId, result.value.address)
-  return { connection: result.value, message: bound.ok ? '' : bound.error.detail }
+  return bound.ok
+    ? { connection: result.value, message: '' }
+    : { connection: undefined, message: bound.error.detail }
 }
 
 type SignRequest = Readonly<{
   orderId: string
   participantId: string
   variant: 'A' | 'B'
+  bodyHash: string
   address: string
   wallet: WalletSigner
   phrases: Phrases
 }>
 
-async function signPlan(request: SignRequest): Promise<string> {
+export async function signPlan(request: SignRequest): Promise<string> {
   const body = await api.readPlan(request.orderId, request.variant)
   if (!body.ok) return body.error.detail
-  // The passphrase and the body both come from the server, so the wallet signs what was frozen.
+  if (body.value.variant !== request.variant || body.value.bodyHash !== request.bodyHash)
+    return request.phrases.planChanged
   const signed = await request.wallet.sign(body.value.unsignedXdr, {
     address: request.address,
     networkPassphrase: body.value.networkPassphrase,
@@ -72,13 +76,13 @@ export function useSigning(
   }, [orderId, phrases, wallet])
 
   const runSign = useCallback(
-    (variant: 'A' | 'B', address: string) =>
-      signPlan({ orderId, participantId, variant, address, wallet, phrases }),
+    (variant: 'A' | 'B', bodyHash: string, address: string) =>
+      signPlan({ orderId, participantId, variant, bodyHash, address, wallet, phrases }),
     [orderId, participantId, phrases, wallet],
   )
 
   const sign = useCallback(
-    async (variant: 'A' | 'B') => {
+    async (variant: 'A' | 'B', bodyHash: string) => {
       if (!connection) {
         setMessage(phrases.connectWallet)
         return
@@ -86,7 +90,7 @@ export function useSigning(
       setBusy(true)
       setMessage('')
       try {
-        setMessage(await runSign(variant, connection.address))
+        setMessage(await runSign(variant, bodyHash, connection.address))
       } finally {
         setBusy(false)
       }
@@ -99,6 +103,6 @@ export function useSigning(
     message,
     busy,
     connect: () => void connect(),
-    sign: (variant) => void sign(variant),
+    sign: (variant, bodyHash) => void sign(variant, bodyHash),
   }
 }

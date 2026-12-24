@@ -35,7 +35,13 @@ export const createOrderSchema = z.object({
 
 export const redeemInviteSchema = z.object({ code: z.string().min(16).max(128) })
 export const joinOrderSchema = z.object({ address: accountIdSchema })
-export const releaseOrderSchema = z.object({ variant: planVariantSchema })
+export const releaseOrderSchema = z.object({
+  variant: planVariantSchema,
+  inventoryConfirmedFor: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
+})
 export const approvalSchema = z.object({
   participantId: participantIdSchema,
   variant: planVariantSchema,
