@@ -29,7 +29,7 @@ Kök [AGENTS.md](../AGENTS.md) ortak davranışı tanımlar. Cursor için [.curs
 | CC03 | Fonksiyon tek iş yapar. Üretim kodunda en fazla 60 fiziksel satır, Biome bilişsel karmaşıklığı en fazla 12. | Sözdizimi ağacı ve Biome. Satırları sıkıştırmayın. Davranışa göre bölün. |
 | CC04 | TypeScript strict. Açık any, non-null assertion ve kural bastırma direktifleri yasak. | TypeScript, Biome ve seçili yorum taraması. Güvensiz tür dönüşümleri incelemede reddedilir. |
 | CC05 | Tutarlar JSON’da ondalık metin, içeride bigint. Kaynak varlıklar birbirine eklenmez. | Kodda parseFloat ve eval yasağı, negatif tutar testleri ve hesaplama incelemesi. Number ile para hesabı da yasak. |
-| CC06 | Üretimde console ile doğrudan çıktı yok. Merkezi, izinli alanlara dayalı hata kaydı kullanın. | Kaynakta doğrudan console erişimi kontrol edilir. Gelecek log adaptörünün veri kapsamı ayrıca incelenir. |
+| CC06 | Üretimde console ile doğrudan çıktı yok. Merkezi, izinli alanlara dayalı hata kaydı kullanın. | Kaynakta doğrudan console erişimi kontrol edilir. Log adaptörünün (`src/adapters/system/log.ts`) izinli alanları ayrıca incelenir. |
 | AR01 | Modül içe aktarımları tek yönde ilerler. Katman dışı bağımlılık yeni kural ve test gerektirir. | scripts/layers.mjs göreli içe aktarımları, dışa aktarımları ve bazı dinamik bağımlılıkları ayrıştırır. |
 | AR02 | Domain ağ, saat, global ortam, rastgelelik ve depolama kullanmaz. | Seçili adlar taranır. Saat ve ağ bilgisi doğrulanmış değer olarak geçirilir. |
 | SEC01 | Özel anahtar, ham kimlik belgesi, erişim belirteci, yeniden kullanılabilir imzalı zarf depoya girmez. | Stellar seed benzeri metin ve bazı PEM başlıkları taranır. Kapsamlı gizli bilgi taraması ve geçmiş incelemesi ayrıdır. |

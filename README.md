@@ -32,8 +32,9 @@ Testnet account funded by friendbot. A run against that deployment on 20 Decembe
 at ledger 6354974, and refused the second collection on the same order with 409 `stop:paid`.
 
 Two things differ from the local server because the host has no long running process. Publication
-happens inside the release request rather than in a background worker, which keeps the worker for
-crash recovery only. The event stream is cut at the function time limit, so the room also polls.
+happens inside the release request, because no background worker runs there. An unresolved outcome is
+read again when the merchant asks for it. The event stream is cut at the function time limit, so the
+room also polls.
 Nothing about the payment rules changes: a receipt still requires a verified on-chain credit.
 
 The channel secret on that deployment belongs to a throwaway Testnet account with no value. A
@@ -45,7 +46,7 @@ Node.js 24. No database daemon, wallet, seed or environment variable is needed f
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund
-npm run check     # policy, lint, strict types, 112 tests, 13 SQL constraint cases, build
+npm run check     # policy, lint, strict types, 117 tests, 13 SQL constraint cases, build
 npm run demo      # offline replay of the archived isolated Stellar Core experiment
 ```
 
@@ -68,9 +69,14 @@ PACTPAY_CHANNEL_SECRET=S... PACTPAY_NETWORK=TESTNET npm run dev:api
 | --- | --- | --- |
 | `PACTPAY_NETWORK` | `TESTNET` | `TESTNET`, `PUBLIC` or `LOCAL` |
 | `PACTPAY_CHANNEL_SECRET` | unset | Fee channel seed. Without it the server refuses to publish. |
-| `PACTPAY_DATABASE_URL` | unset | PostgreSQL connection string. Unset uses in-memory PGlite. |
+| `PACTPAY_DATABASE_URL` | unset | PostgreSQL connection string. `POSTGRES_URL` is read when it is unset. With neither, the server uses in-memory PGlite. |
 | `PACTPAY_MERCHANT_KEY` | `pactpay-dev-merchant` | Sign-in key for the house merchant. Open Testnet sessions do not use it. |
+| `PACTPAY_MERCHANT_ID` | fixed demo id | Merchant id of the house merchant |
+| `PACTPAY_SESSION_SECRET` | random per process | Signs session cookies. Set it when more than one instance answers requests. |
+| `PACTPAY_DEMO_ORDER_ID` | unset | One order anyone may read without a session |
 | `PACTPAY_HORIZON_URL` | network default | Horizon endpoint |
+| `PACTPAY_NETWORK_PASSPHRASE` | `Local Lab` | Passphrase for `LOCAL`. The public networks use their own. |
+| `PACTPAY_BASE_FEE` | `10000` | Fee in stroops offered per operation |
 | `PACTPAY_QUOTE_TOLERANCE_BPS` | `300` | Allowed drift between a signed conversion cap and the live reference |
 | `PORT` | `8787` | API port |
 

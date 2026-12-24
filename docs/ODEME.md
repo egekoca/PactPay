@@ -10,34 +10,36 @@ Girdileri imza veya tarayıcı beyanından doğrudan almayın. Uygulama sunucusu
 
 ## Veritabanı sınırı
 
-Tablolar örnektir. Ödeme dağılımı, katılımcılar, davet hakları, firma yetkisi, güvenilir kur kaynağı, kalıcı şifreli yayın kuyruğu ve iade denemelerinin geçmişi uygulamaya ayrıca eklenmeli. SQL taklit veriyle kontrol edildi. SQL’in tek başına işlem gövdesi, geçerli imza, gerçek ödeme veya iptal garantisi yoktur.
+Tablolar `db/schema.sql` içinde. Ödeme dağılımı, katılımcılar, davetler, yayın işleri ve sipariş başına tek iade kaydı tutulur. Şifreli zarf saklama ve iade denemelerinin geçmişi yoktur. SQL taklit veriyle kontrol edildi. SQL’in tek başına işlem gövdesi, geçerli imza, gerçek ödeme veya iptal garantisi yoktur.
 
 Sipariş ve deneme durumlarını ayrı tutun. Sipariş ve aktif deneme üzerinde kısa bir veritabanı işlemi kullanın. Önce kilitleyin, sürümü ve canlı denemeyi doğrulayın. Hazır olduğunda `SIGNING` ve tekil görevi aynı işlemde kaydedip işlemi kapatın. Ağ çağrısı boyunca satır kilidi tutmayın. Aynı kanala ikinci aktif deneme atamayın. Yayın görevini alırken sürümü tekrar karşılaştırın. Kanal imzasından önce son politika kontrolünü yapın. Değişmez imzalı zarfı ve beklenen hash’i yayın öncesi erişimi kısıtlı biçimde kaydedin. Beklenmeyen çöküşte hash ile uzlaştırın. Başarılı durumda siparişi, tekil makbuzu ve outbox olayını aynı veritabanı işleminde yazın.
 
 Hiç yayımlanmamış A, B penceresine geçerken aynı deneme sürümünde kalır. Deneme seviyesinde EXPIRED yalnızca hiçbir plan artık işleme alınamıyorsa ve açık yayın belirsizliği yoksa geçerlidir. `UNKNOWN` için süre doldu diye eski hakları otomatik serbest bırakmayın. Belirli bir sipariş için daha önce ödenmiş kaydın üzerine yeniden deneme açılmasını servis katmanında engelleyin.
 
+## Bugün kodda ne var?
 
-## Bugun kodda ne var?
+Karar fonksiyonu artık uygulamaya bağlı. `src/application/facts.ts` bağlamı yalnızca sunucunun
+doğruladığı bilgilerden kurar: `ledgerFresh` Horizon’un son kapanan defterinin yaşına bakar,
+`sourceSequenceMatches` kanal hesabının güncel sıra numarasını denemenin sıra numarasıyla
+karşılaştırır, `spendable` ve `recipientsReady` ise ödeyen bakiyeleri ile alıcının güven hattını
+okur. Hiçbiri istemci beyanından gelmez.
 
-Karar fonksiyonu artik uygulamaya bagli. `src/application/facts.ts` baglami yalnizca sunucunun
-dogruladigi bilgilerden kurar: `ledgerFresh` Horizon'un son kapanan defterinin yasina bakar,
-`sourceSequenceMatches` kanal hesabinin guncel sira numarasini denemenin sira numarasiyla
-karsilastirir, `spendable` ve `recipientsReady` ise odeyen bakiyeleri ile alicinin guven hattini
-okur. Hicbiri istemci beyanindan gelmez.
-
-| Ilke | Nerede uygulaniyor? | Kanit |
+| İlke | Nerede uygulanıyor? | Kanıt |
 | --- | --- | --- |
-| PAY01 | `src/domain/terms.ts` iki planin hedef toplamini tam esitler | `tests/domain/terms.test.ts` |
-| PAY02 | `src/adapters/stellar/signatures.ts` imzayi tek govde ozetine baglar | `tests/application/flow.test.ts` |
-| PAY03 | `src/domain/windows.ts` B'yi T+1'de acar, `plans.ts` zaman sinirlarini yazar | Testnet senaryo 1 ve 2 |
-| PAY04 | `src/application/publish.ts` yayindan once hash'i kaydeder, belirsizlikte kilitler | `tests/application/flow.test.ts` |
+| PAY01 | `src/domain/terms.ts` iki planın hedef toplamını tam eşitler | `tests/domain/terms.test.ts` |
+| PAY02 | `src/adapters/stellar/signatures.ts` imzayı tek gövde özetine bağlar | `tests/application/flow.test.ts` |
+| PAY03 | `src/domain/windows.ts` B’yi T+1’de açar, `plans.ts` zaman sınırlarını yazar | Testnet senaryo 1 ve 2 |
+| PAY04 | `src/application/publish.ts` yayından önce hash’i kaydeder, belirsizlikte kilitler | `tests/application/flow.test.ts` |
 | PAY05 | `src/bootstrap/routes/merchant.ts` ve `requests` tablosu | `tests/api/http.test.ts` |
-| PAY06 | `src/domain/receipt.ts` yalnizca dogrulanmis krediyle makbuz uretir | Canli demo kaydi |
+| PAY06 | `src/domain/receipt.ts` yalnızca doğrulanmış krediyle makbuz üretir | Canlı demo kaydı |
 
-Veritabani kismi indeksleri bir siparis icin tek canli deneme, bir ag ve kanal cifti icin tek mesgul
-kanal, bir siparis icin tek mutabakat ve bir deneme icin tek yayin isi tutar. `UNKNOWN` bu
-kisitlarda canli sayilir, bu yuzden sonucu bilinmeyen bir gonderim kanali serbest birakmaz.
+Veritabanı kısmi indeksleri bir sipariş için tek canlı deneme, bir ağ ve kanal çifti için tek meşgul
+kanal, bir sipariş için tek mutabakat ve bir deneme için tek yayın işi tutar. `UNKNOWN` bu
+kısıtlarda canlı sayılır, bu yüzden sonucu bilinmeyen bir gönderim kanalı serbest bırakmaz.
 
-Hala eksik olanlar: kalici sifreli zarf deposu, coklu surec PostgreSQL yaris testi, iade akisi,
-coklu imzali hesap destegi ve kur rotasi icin bagimsiz fiyat kaynagi. Oturumlar bellekte tutulur ve
-sunucu yeniden baslayinca dusser.
+İade akışı API üzerinden çalışır ve Testnet’te denendi, işletme ekranı henüz yok. Oturumlar imzalı
+çerezdir. `PACTPAY_SESSION_SECRET` verilmezse anahtar süreç başına rastgele üretilir ve sunucu
+yeniden başlayınca açık oturumlar düşer.
+
+Hâlâ eksik olanlar: kalıcı şifreli zarf deposu, çoklu süreç PostgreSQL yarış testi, çoklu imzalı
+hesap desteği ve kur rotası için bağımsız fiyat kaynağı.

@@ -1,8 +1,8 @@
-# Önerilen HTTP sözleşmesi
+# HTTP sözleşmesi
 
-Bu dokümandaki uçların tamamı `src/bootstrap/routes/` altında uygulandı. Aşağıdaki alanlar örnek değerlerdir. Her mutasyon için yetki, kapsam doğrulaması, Idempotency-Key ve var olan kaynaklarda If-Match sürümü aranır. İlk oluşturma sürüm gerektirmez. İşletmenin kimliği oturumdan türetilir.
+Bu uçlar `src/bootstrap/app.ts` ve `src/bootstrap/routes/` altında uygulandı. Oturum açan uçlar dışında her mutasyonda rol ve sipariş kapsamı denetlenir. İşletmenin kimliği oturumdan türetilir. Hatalar `status`, `code` ve `detail` alanlarıyla döner.
 
-## Önerilen uçlar
+## Uçlar
 
 | Yöntem ve yol | Kim | İşlev |
 |---|---|---|
@@ -10,36 +10,62 @@ Bu dokümandaki uçların tamamı `src/bootstrap/routes/` altında uygulandı. A
 | POST /v1/merchant/test-session | Herkes, yalnızca Testnet | Anahtarsız, yeni kimlikli işletme oturumu aç. Yalnızca kendi oluşturduğu siparişlere erişir. Sipariş yanıtı, ziyaretçinin fonlayacağı `channel` adresini içerir. |
 | POST /v1/orders | İşletme | Siparişi ve katılım haklarını oluştur. |
 | POST /v1/invites/redeem | Davetli | Tek kullanımlık kodu ilgili katılımcıya bağlı kısa bir oturuma dönüştür. |
-| POST /v1/orders/{id}/participants | Katılımcı | Kendi adresini doğrula ve kaynak varlığını seç. |
+| POST /v1/orders/{id}/participants | Katılımcı | Kendi Stellar adresini odaya bağla. Biçim ve tekillik denetlenir, sahiplik ancak imzayla kanıtlanır. |
 | POST /v1/orders/{id}/attempts | İşletme | Kur teklifleri ve sabitlenmiş imza planlarını oluştur. |
-| GET /v1/orders/{id} | Yetkili oda üyesi | Kapsamı daraltılmış güncel durum, ETag ve olay sürümü. |
-| POST /v1/plans/{hash}/approvals | Davetli | Kendi imzasını yalnızca beklenen işlem gövdesine ekle. |
-| POST /v1/orders/{id}/release | İşletme | Varyantı açıkça belirt ve uygunluğunu kontrol ederek yayın işini sıraya al. |
+| GET /v1/orders/{id} | Oda üyesi. Örnek sipariş herkese açık | Kapsamı daraltılmış güncel durum, ETag ve olay sürümü. |
+| GET /v1/orders/{id}/plans/{variant} | Planda payı olan katılımcı | İmzalanacak işlem gövdesi, özeti ve kişisel tutarlar. |
+| POST /v1/plans/{hash}/approvals | Katılımcı | Kendi imzasını yalnızca beklenen işlem gövdesine ekle. |
+| POST /v1/orders/{id}/release | İşletme | Varyantı açıkça belirt ve uygunluğunu kontrol ederek yayın işini sıraya al. Yayın aynı istekte denenir. |
+| POST /v1/orders/{id}/reconcile | İşletme | Sonucu belirsiz gönderimi beklenen hash ile yeniden oku. Yeni ödeme göndermez. |
 | GET /v1/orders/{id}/events | Oda üyesi | SSE durum akışı. Yeniden bağlanmada Last-Event-ID kullan, sürüm boşluğunda güncel durumu yeniden oku. |
 | GET /v1/orders/{id}/receipt | Yetkili taraf | Ağ, başarılı hash, defter numarası ve satıcıya ulaşan toplam. |
 | POST /v1/orders/{id}/refunds | İşletme | Gövdesiz çağrı imzalanacak iade işlemini döner. `signedXdr` ile çağrı onu yayınlar. Sipariş başına tek iade. |
+| GET /v1/demo | Herkes | Oturumsuz okunabilen örnek siparişin kimliği veya `null`. |
+| GET /v1/health | Herkes | Ağ, imzalama durumu, kanal adresi ve depo türü. |
 
 ## Sipariş örneği
 
 ```json
 {
   "bookingRef": "ROOM-K7",
-  "amount": "300.0000000",
-  "assetRef": "TESTNET_USDC",
+  "destination": "G...",
+  "targetAsset": {"network": "TESTNET", "code": "PPUSD", "issuer": "G..."},
+  "targetTotalAmount": "300",
+  "participants": [
+    {"id": "ege", "displayName": "Ege"},
+    {"id": "emir", "displayName": "Emir"}
+  ],
   "plans": [
-    {"variant": "A", "shares": {"a": "100", "b": "100", "c": "100"}},
-    {"variant": "B", "shares": {"a": "150", "b": "150"}}
-  ]
+    {
+      "variant": "A",
+      "legs": [
+        {
+          "payerId": "ege",
+          "sourceAsset": {"network": "TESTNET", "code": "PPUSD", "issuer": "G..."},
+          "targetAmount": "150"
+        },
+        {
+          "payerId": "emir",
+          "sourceAsset": {"network": "TESTNET", "code": "XLM"},
+          "sourceMaxAmount": "303",
+          "targetAmount": "150"
+        }
+      ]
+    }
+  ],
+  "primaryHoldSeconds": 600,
+  "backupHoldSeconds": 600
 }
 ```
 
-`assetRef` sunucuda izinli ağ, kod ve ihraççı üçlüsüne çözülür. İşletme adresi doğrulanmış profilden alınır. İşlem kimliği dış sistemde tekil ve kişisel bilgi içermeyen bir değer olmalı. Her varyantın toplamını en küçük ortak hedef biriminde hesaplayın. B’nin listelenmesi imza veya kabul anlamına gelmez.
+Şemanın tamamı `src/contracts/order.ts` içindeki `createOrderSchema`. `G...` yerine tam Stellar adresi gelir. Alıcı adresini işletme istekte verir, ayrı bir işletme profili yoktur. `bookingRef` işletme başına tekildir ve kişisel bilgi içermemelidir. `sourceMaxAmount` yalnızca farklı varlıkla ödeyen payda verilir. Her planın toplamı `targetTotalAmount` ile tam eşleşmelidir. B’nin listelenmesi imza veya kabul anlamına gelmez.
 
-## Önerilen tekrar davranışı
+## Tekrar davranışı
 
-- Aynı aktör, uç ve anahtar ile aynı istek yinelenirse önceki kaynak referansı döner. Gövde değişmişse 409.
-- Kaynak sürümü uyuşmazsa 412. Yanlış imza, ihraççı veya tutarda 422. Rol uygun değilse 403. Çok sık istekte 429.
-- Ödeme gönderimi kuyruğa alınırsa 202. Makbuz yalnızca zincirdeki başarı, alıcı, varlık ve miktar doğrulamasından sonra üretilir.
+- `Idempotency-Key` sipariş oluşturma ve yayında okunur, isteğe bağlıdır. Aynı aktör ve anahtar farklı gövdeyle gelirse 409. Aynı gövdeyle tekrar, saklanmış yanıtı döndürmez. İkinci sipariş, rezervasyon kimliği kullanıldığı için 409 alır.
+- `If-Match` deneme, imza ve yayın isteklerinde okunur, isteğe bağlıdır. Verilen sürüm güncel değilse 412.
+- Geçersiz gövde, yanlış imza, ihraççı veya tutarda 422. Rol uygun değilse 403. Çok sık istekte 429.
+- Yayın isteği kabul edilirse 202. Makbuz yalnızca zincirdeki başarı, alıcı, varlık ve miktar doğrulamasından sonra üretilir.
 - Katılımcı adına otomatik imza atılmaz. Özel anahtar alınmaz. İmzalı zarflar, davet kodları ve kimlik doğrulama sırları URL sorgusuna, analitiğe ve olay akışına girmez.
-- Çerezli oturumlarda aynı kaynak, HttpOnly, Secure ve SameSite kısıtlamaları, CSRF önlemleri ve kullanıcı bazlı yetkilendirme gerekir. Davet kodunu bağlantı parçasından okuyup POST ile değiştirin, sonra tarayıcı geçmişindeki adresi temizleyin.
+- Oturum çerezleri imzalı, HttpOnly ve SameSite=Strict olur. Secure yalnızca `PUBLIC` ağda eklenir. Tarayıcı davet kodunu bağlantı parçasından okuyup POST ile değiştirir, sonra adresi temizler.
 - Aynı tarayıcı birden çok rol oynayacaksa `X-Pactpay-Seat` başlığı hangi HttpOnly çerezin kullanılacağını seçer. Başlık yetki vermez, rol imzalı çerezden okunur.
