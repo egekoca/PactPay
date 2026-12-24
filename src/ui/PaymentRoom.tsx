@@ -1,9 +1,10 @@
 import type { WalletSigner } from '../contracts/wallet.ts'
+import { Failure } from './components/Failure.tsx'
 import { PlanCard } from './components/PlanCard.tsx'
 import { ReceiptCard } from './components/Receipt.tsx'
 import { Roster, Totals } from './components/Roster.tsx'
 import { StatusLine, stageLabel } from './components/Status.tsx'
-import type { Phrases } from './copy.ts'
+import type { Language, Phrases } from './copy.ts'
 import { shortAddress } from './format.ts'
 import { useOrderStream } from './useOrderStream.ts'
 import { type Signing, useSigning } from './useSigning.ts'
@@ -12,7 +13,7 @@ export type PaymentRoomProps = {
   orderId: string
   participantId: string
   phrases: Phrases
-  language: string
+  language: Language
   wallet: WalletSigner
 }
 
@@ -29,11 +30,7 @@ function WalletPanel({ signing, phrases }: { signing: Signing; phrases: Phrases 
           {phrases.connectWallet}
         </button>
       )}
-      {signing.message ? (
-        <p className="status" data-kind="failed" role="alert">
-          {signing.message}
-        </p>
-      ) : null}
+      <Failure message={signing.message} />
     </section>
   )
 }

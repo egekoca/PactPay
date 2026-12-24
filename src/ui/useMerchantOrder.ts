@@ -15,7 +15,7 @@ function runAction(orderId: string, action: MerchantAction) {
     : api.release(orderId, { variant: 'B', ...action })
 }
 
-export function sampleOrder(draft: OrderDraft, bookingRef: string) {
+export function sampleOrder(draft: Omit<OrderDraft, 'key'>, bookingRef: string) {
   const asset = { network: 'TESTNET' as const, code: draft.assetCode, issuer: draft.issuer }
   const direct = (payerId: string, targetAmount: string) => ({
     payerId,

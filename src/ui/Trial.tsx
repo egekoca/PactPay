@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { type OpenTrialWallets, trialGuests } from '../contracts/trial.ts'
 import type { OrderView, PlanView } from '../contracts/view.ts'
 import { SigningFacts } from './components/Facts.tsx'
+import { Failure } from './components/Failure.tsx'
 import { ReceiptCard } from './components/Receipt.tsx'
 import { StatusLine, stageLabel } from './components/Status.tsx'
 import type { Language, Phrases } from './copy.ts'
@@ -31,11 +32,7 @@ function useNowSeconds(): number {
 
 function Fault({ trial, text }: Pick<View, 'trial' | 'text'>) {
   if (!trial.fault) return null
-  return (
-    <p className="status" data-kind="failed" role="alert">
-      {`${text[trial.fault.kind]} ${trial.fault.detail}`.trim()}
-    </p>
-  )
+  return <Failure message={`${text[trial.fault.kind]} ${trial.fault.detail}`.trim()} />
 }
 
 function Intro({ trial, text }: Pick<View, 'trial' | 'text'>) {

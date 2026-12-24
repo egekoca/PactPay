@@ -4,14 +4,14 @@ import type { OrderView } from '../contracts/view.ts'
 import { InviteList, type OrderDraft, OrderForm } from './components/OrderForm.tsx'
 import { ReceiptCard } from './components/Receipt.tsx'
 import { StatusLine, stageLabel } from './components/Status.tsx'
-import type { Phrases } from './copy.ts'
-import { formatAmount, windowLabel } from './format.ts'
+import type { Language, Phrases } from './copy.ts'
+import { formatAmount, unitOf, windowLabel } from './format.ts'
 import { type MerchantAction, useMerchantOrder } from './useMerchantOrder.ts'
 import { useOrderStream } from './useOrderStream.ts'
 
 export type MerchantConsoleProps = {
   phrases: Phrases
-  language: string
+  language: Language
   fundTestAccount: FundTestAccount
   onTrial: () => void
 }
@@ -23,7 +23,7 @@ function PlanRows({
 }: {
   order: OrderView
   phrases: Phrases
-  language: string
+  language: Language
 }) {
   return (
     <ul className="roster">
@@ -105,11 +105,11 @@ function OrderPanel({
 }: {
   order: OrderView
   phrases: Phrases
-  language: string
+  language: Language
   onAction: (action: MerchantAction) => void
 }) {
   const stage = stageLabel(phrases, order.stage, order.status === 'PAID')
-  const unit = order.targetAssetLabel.split(':')[0]
+  const unit = unitOf(order.targetAssetLabel)
   return (
     <section className="card" aria-labelledby="order-title">
       <h2 id="order-title">{order.bookingRef}</h2>

@@ -1,5 +1,5 @@
 import type { OrderView, PlanView } from '../../contracts/view.ts'
-import type { Phrases } from '../copy.ts'
+import type { Language, Phrases } from '../copy.ts'
 import { windowLabel } from '../format.ts'
 
 export function FactRow({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
@@ -21,7 +21,7 @@ export function SigningFacts({
   order: OrderView
   plan: PlanView
   phrases: Phrases
-  language: string
+  language: Language
 }) {
   return (
     <dl className="facts">

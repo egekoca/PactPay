@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import type { PlanVariant } from '../contracts/order.ts'
 import type { WalletConnection, WalletSigner } from '../contracts/wallet.ts'
 import { api } from './api.ts'
 import type { Phrases } from './copy.ts'
@@ -8,7 +9,7 @@ export type Signing = Readonly<{
   message: string
   busy: boolean
   connect: () => void
-  sign: (variant: 'A' | 'B', bodyHash: string) => void
+  sign: (variant: PlanVariant, bodyHash: string) => void
 }>
 
 async function openWallet(
@@ -30,7 +31,7 @@ async function openWallet(
 type SignRequest = Readonly<{
   orderId: string
   participantId: string
-  variant: 'A' | 'B'
+  variant: PlanVariant
   bodyHash: string
   address: string
   wallet: WalletSigner
@@ -76,13 +77,13 @@ export function useSigning(
   }, [orderId, phrases, wallet])
 
   const runSign = useCallback(
-    (variant: 'A' | 'B', bodyHash: string, address: string) =>
+    (variant: PlanVariant, bodyHash: string, address: string) =>
       signPlan({ orderId, participantId, variant, bodyHash, address, wallet, phrases }),
     [orderId, participantId, phrases, wallet],
   )
 
   const sign = useCallback(
-    async (variant: 'A' | 'B', bodyHash: string) => {
+    async (variant: PlanVariant, bodyHash: string) => {
       if (!connection) {
         setMessage(phrases.connectWallet)
         return

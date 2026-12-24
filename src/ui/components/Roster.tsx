@@ -1,9 +1,7 @@
 import type { OrderView } from '../../contracts/view.ts'
-import type { Phrases } from '../copy.ts'
-import { formatAmount, shortAddress } from '../format.ts'
+import type { Language, Phrases } from '../copy.ts'
+import { formatAmount, shortAddress, unitOf } from '../format.ts'
 import { StatusBadge } from './Status.tsx'
-
-const unitOf = (label: string) => label.split(':')[0] ?? label
 
 export function Totals({
   order,
@@ -12,7 +10,7 @@ export function Totals({
 }: {
   order: OrderView
   phrases: Phrases
-  language: string
+  language: Language
 }) {
   const unit = unitOf(order.targetAssetLabel)
   return (

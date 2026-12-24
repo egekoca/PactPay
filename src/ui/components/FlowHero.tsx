@@ -1,11 +1,11 @@
 import { AuroraField } from '../../brand/aurora/AuroraField.tsx'
-import type { Phrases } from '../copy.ts'
+import type { Language, Phrases } from '../copy.ts'
 import { formatAmount } from '../format.ts'
 
 export type FlowNode = Readonly<{ id: string; label: string; amount: string; source: string }>
 export type FlowHeroProps = {
   phrases: Phrases
-  language: string
+  language: Language
   unit: string
   total: string
   nodes: readonly FlowNode[]
@@ -41,7 +41,7 @@ function Node({
 }: {
   node: FlowNode
   top: number
-  language: string
+  language: Language
   unit: string
 }) {
   return (

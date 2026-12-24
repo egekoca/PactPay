@@ -1,26 +1,41 @@
+import { orderEventSchema } from '../contracts/events.ts'
+import {
+  createdOrderSchema,
+  demoOrderSchema,
+  membershipSchema,
+  type PlanVariant,
+  planBodySchema,
+} from '../contracts/order.ts'
 import { problemSchema } from '../contracts/problem.ts'
-import type { OrderView } from '../contracts/view.ts'
-import { orderViewSchema } from '../contracts/view.ts'
+import { type OrderView, orderViewSchema } from '../contracts/view.ts'
 
 export type ApiFailure = Readonly<{ code: string; detail: string; status: number }>
 export type ApiResult<T> =
   Readonly<{ ok: true; value: T }> | Readonly<{ ok: false; error: ApiFailure }>
 
-export type PlanBody = Readonly<{
-  variant: 'A' | 'B'
-  bodyHash: string
-  unsignedXdr: string
-  yourTargetAmount: string
-  yourSourceMaxAmount: string | null
-  yourReferenceAmount: string | null
-  networkPassphrase: string
+// The shape every contract schema already has, so this module needs no schema package of its own.
+type Reader<T> = Readonly<{
+  safeParse: (value: unknown) => { success: true; data: T } | { success: false }
 }>
+
+// For calls whose answer the page does not use. The next order view carries the effect.
+const acknowledged: Reader<true> = { safeParse: () => ({ success: true, data: true }) }
+
+function parseJson(raw: string): unknown {
+  if (!raw) return {}
+  try {
+    return JSON.parse(raw)
+  } catch {
+    // A proxy or the host can answer with an HTML page. No reader accepts undefined.
+    return undefined
+  }
+}
 
 async function send<T>(
   seat: string | undefined,
   path: string,
   init: RequestInit,
-  read: (value: unknown) => T,
+  reader: Reader<T>,
 ): Promise<ApiResult<T>> {
   let response: Response
   try {
@@ -32,18 +47,17 @@ async function send<T>(
   } catch {
     return { ok: false, error: { code: 'offline', detail: 'the server is unreachable', status: 0 } }
   }
-  const raw = await response.text()
-  const parsed: unknown = raw ? JSON.parse(raw) : {}
+  const body = parseJson(await response.text())
+  const { status } = response
+  const unexpected = { code: 'unknown', detail: 'unexpected response', status }
   if (!response.ok) {
-    const problem = problemSchema.safeParse(parsed)
-    return {
-      ok: false,
-      error: problem.success
-        ? { code: problem.data.code, detail: problem.data.detail, status: response.status }
-        : { code: 'unknown', detail: 'unexpected response', status: response.status },
-    }
+    const problem = problemSchema.safeParse(body)
+    if (!problem.success) return { ok: false, error: unexpected }
+    const { code, detail } = problem.data
+    return { ok: false, error: { code, detail, status } }
   }
-  return { ok: true, value: read(parsed) }
+  const parsed = reader.safeParse(body)
+  return parsed.success ? { ok: true, value: parsed.data } : { ok: false, error: unexpected }
 }
 
 const json = (body: unknown): RequestInit => ({
@@ -52,57 +66,35 @@ const json = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 })
 
-type CreatedOrder = Readonly<{
-  orderId: string
-  invites: { participantId: string; code: string }[]
-  // Present for an open Testnet merchant, who funds the order's own fee channel.
-  channel?: string
-}>
+const get: RequestInit = { method: 'GET' }
+
+type ReleaseRequest = { variant: 'A' } | { variant: 'B'; inventoryConfirmedFor: string }
 
 export function createApi(seat?: string) {
-  const call = <T>(path: string, init: RequestInit, read: (value: unknown) => T) =>
-    send(seat, path, init, read)
+  const call = <T>(path: string, init: RequestInit, reader: Reader<T>) =>
+    send(seat, path, init, reader)
   return {
-    readOrder: (orderId: string) =>
-      call(`/v1/orders/${orderId}`, { method: 'GET' }, (value) => orderViewSchema.parse(value)),
-    redeemInvite: (code: string) =>
-      call<{ orderId: string; participantId: string }>(
-        '/v1/invites/redeem',
-        json({ code }),
-        (value) => value as { orderId: string; participantId: string },
-      ),
+    readOrder: (orderId: string) => call(`/v1/orders/${orderId}`, get, orderViewSchema),
+    redeemInvite: (code: string) => call('/v1/invites/redeem', json({ code }), membershipSchema),
     bindAddress: (orderId: string, address: string) =>
-      call(`/v1/orders/${orderId}/participants`, json({ address }), () => true),
-    readPlan: (orderId: string, variant: 'A' | 'B') =>
-      call(
-        `/v1/orders/${orderId}/plans/${variant}`,
-        { method: 'GET' },
-        (value) => value as PlanBody,
-      ),
-    approve: (bodyHash: string, participantId: string, variant: 'A' | 'B', signedXdr: string) =>
+      call(`/v1/orders/${orderId}/participants`, json({ address }), acknowledged),
+    readPlan: (orderId: string, variant: PlanVariant) =>
+      call(`/v1/orders/${orderId}/plans/${variant}`, get, planBodySchema),
+    approve: (bodyHash: string, participantId: string, variant: PlanVariant, signedXdr: string) =>
       call(
         `/v1/plans/${bodyHash}/approvals`,
         json({ participantId, variant, signedXdr }),
-        (value) => value as { signedCount: number; required: number },
+        acknowledged,
       ),
-    readDemo: () =>
-      call<{ orderId: string | null }>(
-        '/v1/demo',
-        { method: 'GET' },
-        (value) => value as { orderId: string | null },
-      ),
-    openTestSession: () => call('/v1/merchant/test-session', json({}), () => true),
-    merchantSession: (key: string) => call('/v1/merchant/session', json({ key }), () => true),
-    createOrder: (body: unknown) =>
-      call<CreatedOrder>('/v1/orders', json(body), (value) => value as CreatedOrder),
+    readDemo: () => call('/v1/demo', get, demoOrderSchema),
+    openTestSession: () => call('/v1/merchant/test-session', json({}), acknowledged),
+    merchantSession: (key: string) => call('/v1/merchant/session', json({ key }), acknowledged),
+    createOrder: (body: unknown) => call('/v1/orders', json(body), createdOrderSchema),
     openAttempt: (orderId: string) =>
-      call(`/v1/orders/${orderId}/attempts`, json({}), (value) => value as { attemptId: string }),
-    release: (
-      orderId: string,
-      request: { variant: 'A' } | { variant: 'B'; inventoryConfirmedFor: string },
-    ) => call(`/v1/orders/${orderId}/release`, json(request), () => true),
-    reconcile: (orderId: string) =>
-      call(`/v1/orders/${orderId}/reconcile`, json({}), (value) => value as { stage: string }),
+      call(`/v1/orders/${orderId}/attempts`, json({}), acknowledged),
+    release: (orderId: string, request: ReleaseRequest) =>
+      call(`/v1/orders/${orderId}/release`, json(request), acknowledged),
+    reconcile: (orderId: string) => call(`/v1/orders/${orderId}/reconcile`, json({}), acknowledged),
   }
 }
 
@@ -112,10 +104,9 @@ export type OrderStream = Readonly<{ close: () => void }>
 
 export function streamOrder(orderId: string, onOrder: (order: OrderView) => void): OrderStream {
   const source = new EventSource(`/v1/orders/${orderId}/events`)
-  source.addEventListener('order.updated', (event) => {
-    const payload: unknown = JSON.parse((event as MessageEvent<string>).data)
-    const parsed = orderViewSchema.safeParse((payload as { order?: unknown }).order)
-    if (parsed.success) onOrder(parsed.data)
+  source.addEventListener('order.updated', (event: MessageEvent<string>) => {
+    const update = orderEventSchema.safeParse(parseJson(event.data))
+    if (update.success) onOrder(update.data.order)
   })
   return { close: () => source.close() }
 }

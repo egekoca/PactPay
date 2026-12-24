@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { PlanVariant } from '../contracts/order.ts'
 import {
   type OpenTrialWallets,
   type TrialBalances,
@@ -10,7 +11,6 @@ import type { OrderView } from '../contracts/view.ts'
 import { type ApiResult, createApi } from './api.ts'
 import { sampleOrder } from './useMerchantOrder.ts'
 
-export type Scenario = 'A' | 'B'
 export type TrialStep = 'idle' | 'wallets' | 'accounts' | 'guests' | 'plans' | 'ready'
 export type TrialFault = 'network' | 'server' | 'body'
 
@@ -51,19 +51,14 @@ async function joinGuests(
 }
 
 async function buildTrial(
-  scenario: Scenario,
+  scenario: PlanVariant,
   openWallets: OpenTrialWallets,
   onStep: (step: TrialStep) => void,
 ) {
   onStep('wallets')
   const [wallets, session] = await Promise.all([openWallets(), merchantApi.openTestSession()])
   unwrap(session)
-  const draft = {
-    key: '',
-    destination: wallets.merchant,
-    issuer: wallets.issuer,
-    assetCode: 'PPUSD',
-  }
+  const draft = { destination: wallets.merchant, issuer: wallets.issuer, assetCode: 'PPUSD' }
   const created = unwrap(
     await merchantApi.createOrder({
       ...sampleOrder(draft, 'LIZBON-2048'),
@@ -86,7 +81,7 @@ async function signAs(
   wallets: TrialWallets,
   order: OrderView,
   guest: TrialGuest,
-  variant: Scenario,
+  variant: PlanVariant,
 ) {
   const shown = order.plans.find((plan) => plan.variant === variant)?.bodyHash
   const body = unwrap(await guestApis[guest].readPlan(order.id, variant))
@@ -151,7 +146,7 @@ function useRunner(refresh: () => Promise<void>, onFault: () => void) {
   return { fault, busy, run }
 }
 
-async function collect(trial: Trial, order: OrderView, variant: Scenario) {
+async function collect(trial: Trial, order: OrderView, variant: PlanVariant) {
   const backup = order.plans.find((plan) => plan.variant === 'B')?.bodyHash
   if (!backup) throw new TrialError('body')
   return merchantApi.release(
@@ -162,7 +157,7 @@ async function collect(trial: Trial, order: OrderView, variant: Scenario) {
 
 export function useTrial(openWallets: OpenTrialWallets) {
   const [step, setStep] = useState<TrialStep>('idle')
-  const [scenario, setScenario] = useState<Scenario>('A')
+  const [scenario, setScenario] = useState<PlanVariant>('A')
   const [trial, setTrial] = useState<Trial>()
   const [refusal, setRefusal] = useState('')
   const { order, balances, refresh } = useTrialOrder(trial?.orderId, trial?.wallets)
@@ -173,7 +168,7 @@ export function useTrial(openWallets: OpenTrialWallets) {
     void run(async () => {
       if (trial && order) await work(trial, order)
     })
-  const start = (next: Scenario) =>
+  const start = (next: PlanVariant) =>
     void run(async () => {
       setScenario(next)
       setRefusal('')

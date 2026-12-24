@@ -1,4 +1,5 @@
 import type { Phrases } from '../copy.ts'
+import { Failure } from './Failure.tsx'
 
 export type OrderDraft = Readonly<{
   key: string
@@ -49,11 +50,7 @@ export function OrderForm({
       <button type="button" className="primary" onClick={onSubmit}>
         {phrases.openOrder}
       </button>
-      {message ? (
-        <p className="status" data-kind="failed" role="alert">
-          {message}
-        </p>
-      ) : null}
+      <Failure message={message} />
     </section>
   )
 }

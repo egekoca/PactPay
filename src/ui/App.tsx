@@ -4,6 +4,7 @@ import type { EvidenceCheck } from '../contracts/evidence.ts'
 import type { FundTestAccount, OpenTrialWallets } from '../contracts/trial.ts'
 import type { WalletSigner } from '../contracts/wallet.ts'
 import { Evidence } from './components/Evidence.tsx'
+import { Failure } from './components/Failure.tsx'
 import { FlowHero } from './components/FlowHero.tsx'
 import { copy, type Language, type Phrases } from './copy.ts'
 import { MerchantConsole } from './MerchantConsole.tsx'
@@ -86,11 +87,7 @@ function JoinForm({
           <p className="note">{phrases.exampleNote}</p>
         </>
       ) : null}
-      {message ? (
-        <p className="status" data-kind="failed" role="alert">
-          {message}
-        </p>
-      ) : null}
+      <Failure message={message} />
     </section>
   )
 }
@@ -188,7 +185,61 @@ type Screen = 'room' | 'merchant' | 'trial'
 const initialScreen = (): Screen => (window.location.hash === '#try' ? 'trial' : 'room')
 const initialLanguage = (): Language => (navigator.language.startsWith('tr') ? 'tr' : 'en')
 
-export function App({ wallet, initialCode, check, openTrialWallets, fundTestAccount }: AppProps) {
+type ScreensProps = AppProps & {
+  screen: Screen
+  language: Language
+  phrases: Phrases
+  onTrial: () => void
+}
+
+function Screens({
+  wallet,
+  initialCode,
+  check,
+  openTrialWallets,
+  fundTestAccount,
+  screen,
+  language,
+  phrases,
+  onTrial,
+}: ScreensProps) {
+  const entry = useEntry(initialCode)
+  if (screen === 'trial')
+    return <Trial language={language} phrases={phrases} openWallets={openTrialWallets} />
+  if (screen === 'merchant')
+    return (
+      <MerchantConsole
+        phrases={phrases}
+        language={language}
+        fundTestAccount={fundTestAccount}
+        onTrial={onTrial}
+      />
+    )
+  if (entry.room)
+    return (
+      <PaymentRoom
+        orderId={entry.room.orderId}
+        participantId={entry.room.participantId}
+        phrases={phrases}
+        language={language}
+        wallet={wallet}
+      />
+    )
+  return (
+    <JoinScreen
+      check={check}
+      phrases={phrases}
+      language={language}
+      onJoin={entry.join}
+      onTrial={onTrial}
+      onExample={entry.observe}
+      demoOrderId={entry.demoOrderId}
+      message={entry.message}
+    />
+  )
+}
+
+export function App(props: AppProps) {
   const [language, setLanguage] = useState<Language>(initialLanguage)
   const [screen, setScreen] = useState<Screen>(initialScreen)
   useEffect(() => {
@@ -196,7 +247,6 @@ export function App({ wallet, initialCode, check, openTrialWallets, fundTestAcco
   }, [language])
   const narrow = useNarrowViewport()
   const phrases = copy[language]
-  const entry = useEntry(initialCode)
 
   return (
     <div className="pp">
@@ -210,35 +260,13 @@ export function App({ wallet, initialCode, check, openTrialWallets, fundTestAcco
         onLanguage={setLanguage}
       />
       <main>
-        {screen === 'trial' ? (
-          <Trial language={language} phrases={phrases} openWallets={openTrialWallets} />
-        ) : screen === 'merchant' ? (
-          <MerchantConsole
-            phrases={phrases}
-            language={language}
-            fundTestAccount={fundTestAccount}
-            onTrial={() => setScreen('trial')}
-          />
-        ) : entry.room ? (
-          <PaymentRoom
-            orderId={entry.room.orderId}
-            participantId={entry.room.participantId}
-            phrases={phrases}
-            language={language}
-            wallet={wallet}
-          />
-        ) : (
-          <JoinScreen
-            check={check}
-            phrases={phrases}
-            language={language}
-            onJoin={entry.join}
-            onTrial={() => setScreen('trial')}
-            onExample={entry.observe}
-            demoOrderId={entry.demoOrderId}
-            message={entry.message}
-          />
-        )}
+        <Screens
+          {...props}
+          screen={screen}
+          language={language}
+          phrases={phrases}
+          onTrial={() => setScreen('trial')}
+        />
       </main>
     </div>
   )

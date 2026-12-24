@@ -1,6 +1,7 @@
+import type { PlanVariant } from '../../contracts/order.ts'
 import type { LegView, OrderView, PlanView } from '../../contracts/view.ts'
-import type { Phrases } from '../copy.ts'
-import { formatAmount } from '../format.ts'
+import type { Language, Phrases } from '../copy.ts'
+import { formatAmount, unitOf } from '../format.ts'
 import { useCountUp } from '../useCountUp.ts'
 import { useTilt } from '../useTilt.ts'
 import { SigningFacts } from './Facts.tsx'
@@ -9,13 +10,11 @@ export type PlanCardProps = {
   order: OrderView
   plan: PlanView
   phrases: Phrases
-  language: string
+  language: Language
   viewerId: string | undefined
   busy: boolean
-  onSign: (variant: 'A' | 'B', bodyHash: string) => void
+  onSign: (variant: PlanVariant, bodyHash: string) => void
 }
-
-const unitOf = (label: string) => label.split(':')[0] ?? label
 
 function ShareAmount({
   leg,
@@ -24,7 +23,7 @@ function ShareAmount({
 }: {
   leg: LegView
   order: OrderView
-  language: string
+  language: Language
 }) {
   const counted = useCountUp(leg.targetAmount)
   return (
@@ -66,7 +65,7 @@ function SourceNote({
   leg: LegView
   plan: PlanView
   phrases: Phrases
-  language: string
+  language: Language
 }) {
   if (!leg.converts) return null
   const unit = unitOf(leg.sourceLabel)
@@ -90,13 +89,11 @@ function signLabel(
   signed: boolean,
   leg: LegView,
   order: OrderView,
-  language: string,
+  language: Language,
 ): string {
   if (signed) return phrases.signed
   const amount = `${formatAmount(leg.targetAmount, language)} ${unitOf(order.targetAssetLabel)}`
-  return phrases.signFor === 'Sign for'
-    ? `${phrases.signFor} ${amount}`
-    : `${amount} ${phrases.signFor}`
+  return language === 'en' ? `${phrases.signFor} ${amount}` : `${amount} ${phrases.signFor}`
 }
 
 export function PlanCard({
@@ -122,7 +119,7 @@ export function PlanCard({
       onPointerLeave={tilt.onPointerLeave}
     >
       <header className="planHead">
-        <h2 id={`plan-${plan.variant}`}>{primary ? 'Plan A' : 'Plan B'}</h2>
+        <h2 id={`plan-${plan.variant}`}>{`Plan ${plan.variant}`}</h2>
         <SignatureRing signed={plan.signedBy.length} required={plan.requiredPayers.length} />
       </header>
       {myLeg ? (

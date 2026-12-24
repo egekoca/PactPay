@@ -1,6 +1,6 @@
 import type { ReceiptView } from '../../contracts/view.ts'
-import type { Phrases } from '../copy.ts'
-import { formatAmount } from '../format.ts'
+import type { Language, Phrases } from '../copy.ts'
+import { formatAmount, unitOf } from '../format.ts'
 import { FactRow } from './Facts.tsx'
 
 export function ReceiptCard({
@@ -10,13 +10,13 @@ export function ReceiptCard({
 }: {
   receipt: ReceiptView
   phrases: Phrases
-  language: string
+  language: Language
 }) {
   return (
     <section className="card" aria-labelledby="receipt-title">
       <h2 id="receipt-title">{phrases.receipt}</h2>
       <p className="money total">
-        {`${formatAmount(receipt.creditedAmount, language)} ${receipt.assetLabel.split(':')[0]}`}
+        {`${formatAmount(receipt.creditedAmount, language)} ${unitOf(receipt.assetLabel)}`}
       </p>
       <dl className="facts">
         <FactRow label={phrases.network} value={receipt.network} />
