@@ -4,6 +4,7 @@ import { chromium } from 'playwright'
 import { createApp } from '../src/bootstrap/app.ts'
 import { readConfig } from '../src/bootstrap/config.ts'
 import { createContainer } from '../src/bootstrap/container.ts'
+import { apiClient } from './api-client.mjs'
 
 const out = process.argv[2] ?? 'shots'
 const widths = [360, 390, 768, 1440]
@@ -26,19 +27,7 @@ const base = `http://localhost:${webPort}`
 
 // Seed a real order through the API so the payment room can be photographed with content.
 const { Keypair } = await import('@stellar/stellar-sdk')
-const api = async (method, path, body, cookie) => {
-  const response = await fetch(`http://127.0.0.1:${apiPort}${path}`, {
-    method,
-    headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  })
-  const raw = await response.text()
-  return {
-    status: response.status,
-    body: raw ? JSON.parse(raw) : {},
-    cookie: response.headers.get('set-cookie')?.split(';')[0],
-  }
-}
+const api = apiClient(apiPort)
 const session = await api('POST', '/v1/merchant/session', { key: 'shot-key' })
 
 async function seedOrder(tag) {

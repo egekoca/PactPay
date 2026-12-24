@@ -1,73 +1,36 @@
 import { writeFileSync } from 'node:fs'
 import { setTimeout as wait } from 'node:timers/promises'
-import {
-  Asset,
-  Horizon,
-  Keypair,
-  Networks,
-  Operation,
-  TransactionBuilder,
-} from '@stellar/stellar-sdk'
+import { Keypair, Networks, TransactionBuilder } from '@stellar/stellar-sdk'
 import { buildPlans } from '../src/adapters/stellar/plans.ts'
 import { assemble, verifyApproval } from '../src/adapters/stellar/signatures.ts'
-
-const HORIZON = 'https://horizon-testnet.stellar.org'
-const FRIENDBOT = 'https://friendbot.stellar.org'
-const CODE = 'PPUSD'
-const server = new Horizon.Server(HORIZON)
-const log = (...parts) => console.log(...parts)
+import {
+  assetCode,
+  balanceOf,
+  horizonUrl,
+  log,
+  provisionGroup,
+  server,
+  signCopy,
+} from './testnet-kit.mjs'
 
 function configFor(channelSecret) {
   return {
     network: 'TESTNET',
     networkPassphrase: Networks.TESTNET,
-    horizonUrl: HORIZON,
-    explorerBase: '',
+    horizonUrl,
     baseFeeStroops: '100000',
     channelAddress: Keypair.fromSecret(channelSecret).publicKey(),
     channelSecret,
   }
 }
 
-async function fund(label) {
-  const keypair = Keypair.random()
-  const response = await fetch(`${FRIENDBOT}?addr=${keypair.publicKey()}`)
-  if (!response.ok) throw new Error(`friendbot refused ${label}: ${response.status}`)
-  log(`funded ${label} ${keypair.publicKey()}`)
-  return keypair
-}
-
-async function send(sourceKeypair, operations, memo) {
-  const account = await server.loadAccount(sourceKeypair.publicKey())
-  const builder = new TransactionBuilder(account, {
-    networkPassphrase: Networks.TESTNET,
-    fee: '100000',
-  }).setTimeout(90)
-  for (const operation of operations) builder.addOperation(operation)
-  const transaction = builder.build()
-  transaction.sign(sourceKeypair)
-  const result = await server.submitTransaction(transaction)
-  log(`  ${memo} -> ${result.hash}`)
-  return result
-}
-
-async function balanceOf(address, code) {
-  const account = await server.loadAccount(address)
-  const row = account.balances.find((entry) =>
-    code === 'XLM' ? entry.asset_type === 'native' : entry.asset_code === code,
-  )
-  return row ? row.balance : '0'
-}
-
 function approvalsFor(plan, payers, config) {
   const signatures = []
   for (const [role, keypair] of Object.entries(payers)) {
-    const copy = TransactionBuilder.fromXDR(plan.unsignedXdr, config.networkPassphrase)
-    copy.sign(keypair)
     const verdict = verifyApproval(
       {
         unsignedXdr: plan.unsignedXdr,
-        signedXdr: copy.toXDR(),
+        signedXdr: signCopy(plan.unsignedXdr, keypair),
         expectedBodyHash: plan.bodyHash,
         signerAddress: keypair.publicKey(),
       },
@@ -127,70 +90,56 @@ const leg = (payerId, amount, asset) => ({
   targetAmount: amount,
 })
 
-async function provision() {
-  log('provisioning Testnet accounts through friendbot')
-  const issuer = await fund('issuer')
-  const channel = await fund('channel')
-  const ege = await fund('ege')
-  const emir = await fund('emir')
-  const deniz = await fund('deniz')
-  const hotel = await fund('hotel')
-  const asset = new Asset(CODE, issuer.publicKey())
-  log('opening trustlines and distributing the project test asset')
-  for (const [name, keypair] of Object.entries({ ege, emir, deniz, hotel })) {
-    await send(keypair, [Operation.changeTrust({ asset, limit: '100000' })], `trustline ${name}`)
+const groupPlans = (asset) => [
+  {
+    variant: 'A',
+    legs: [leg('ege', '100', asset), leg('emir', '100', asset), leg('deniz', '100', asset)],
+  },
+  { variant: 'B', legs: [leg('ege', '150', asset), leg('emir', '150', asset)] },
+]
+
+// Both bodies share the channel's next sequence, and B opens one second after A closes.
+async function prepareRequest(world, { plans, primarySeconds, backupSeconds, memo }) {
+  const { asset, hotel, ege, emir, deniz, channel } = world
+  const clock = await ledgerNow()
+  return {
+    terms: termsFor(asset, hotel.publicKey(), plans),
+    addresses: { ege: ege.publicKey(), emir: emir.publicKey(), deniz: deniz.publicKey() },
+    channel: channel.publicKey(),
+    sequence: await nextSequence(channel.publicKey()),
+    windows: {
+      primaryStartSeconds: clock - 60,
+      primaryEndSeconds: clock + primarySeconds,
+      backupStartSeconds: clock + primarySeconds + 1,
+      backupEndSeconds: clock + backupSeconds,
+    },
+    memo,
   }
-  await send(
-    issuer,
-    [ege, emir, deniz].map((keypair) =>
-      Operation.payment({ destination: keypair.publicKey(), asset, amount: '1000' }),
-    ),
-    'distribute 1000 each',
-  )
-  return { issuer, channel, ege, emir, deniz, hotel, asset }
 }
 
 async function scenarioMainPlan(world, config) {
   log('\nscenario 1: three payers fund one booking, then the pair cannot collect again')
-  const { asset, hotel, ege, emir, deniz, channel } = world
-  const clock = await ledgerNow()
-  const terms = termsFor(asset, hotel.publicKey(), [
-    {
-      variant: 'A',
-      legs: [leg('ege', '100', asset), leg('emir', '100', asset), leg('deniz', '100', asset)],
-    },
-    { variant: 'B', legs: [leg('ege', '150', asset), leg('emir', '150', asset)] },
-  ])
-  const windows = {
-    primaryStartSeconds: clock - 60,
-    primaryEndSeconds: clock + 25,
-    backupStartSeconds: clock + 26,
-    backupEndSeconds: clock + 900,
-  }
-  const built = buildPlans(
-    {
-      terms,
-      addresses: { ege: ege.publicKey(), emir: emir.publicKey(), deniz: deniz.publicKey() },
-      channel: channel.publicKey(),
-      sequence: await nextSequence(channel.publicKey()),
-      windows,
-      memo: 'PP-TESTNET-1',
-    },
-    config,
-  )
+  const { hotel, ege, emir, deniz } = world
+  const request = await prepareRequest(world, {
+    plans: groupPlans(world.asset),
+    primarySeconds: 25,
+    backupSeconds: 900,
+    memo: 'PP-TESTNET-1',
+  })
+  const built = buildPlans(request, config)
   const planA = built.find((plan) => plan.variant === 'A')
   const planB = built.find((plan) => plan.variant === 'B')
-  const before = await balanceOf(hotel.publicKey(), CODE)
+  const before = await balanceOf(hotel.publicKey())
   const settled = await submitAssembled(
     planA,
     approvalsFor(planA, { ege, emir, deniz }, config),
     config,
     'plan A',
   )
-  const after = await balanceOf(hotel.publicKey(), CODE)
-  log(`  merchant ${CODE} ${before} -> ${after}`)
+  const after = await balanceOf(hotel.publicKey())
+  log(`  merchant ${assetCode} ${before} -> ${after}`)
   log('  waiting for the backup window so the refusal is about the sequence, not the clock')
-  await waitUntil(windows.backupStartSeconds + 3)
+  await waitUntil(request.windows.backupStartSeconds + 3)
   const second = await submitAssembled(
     planB,
     approvalsFor(planB, { ege, emir }, config),
@@ -211,38 +160,20 @@ async function scenarioMainPlan(world, config) {
 
 async function scenarioBackupPlan(world, config) {
   log('\nscenario 2: the main plan expires unused and the backup pair settles alone')
-  const { asset, hotel, ege, emir, deniz, channel } = world
-  const clock = await ledgerNow()
-  const terms = termsFor(asset, hotel.publicKey(), [
-    {
-      variant: 'A',
-      legs: [leg('ege', '100', asset), leg('emir', '100', asset), leg('deniz', '100', asset)],
-    },
-    { variant: 'B', legs: [leg('ege', '150', asset), leg('emir', '150', asset)] },
-  ])
-  const windows = {
-    primaryStartSeconds: clock - 60,
-    primaryEndSeconds: clock + 20,
-    backupStartSeconds: clock + 21,
-    backupEndSeconds: clock + 600,
-  }
-  const built = buildPlans(
-    {
-      terms,
-      addresses: { ege: ege.publicKey(), emir: emir.publicKey(), deniz: deniz.publicKey() },
-      channel: channel.publicKey(),
-      sequence: await nextSequence(channel.publicKey()),
-      windows,
-      memo: 'PP-TESTNET-2',
-    },
-    config,
-  )
+  const { hotel, ege, emir, deniz } = world
+  const request = await prepareRequest(world, {
+    plans: groupPlans(world.asset),
+    primarySeconds: 20,
+    backupSeconds: 600,
+    memo: 'PP-TESTNET-2',
+  })
+  const built = buildPlans(request, config)
   const planA = built.find((plan) => plan.variant === 'A')
   const planB = built.find((plan) => plan.variant === 'B')
-  const beforeHotel = await balanceOf(hotel.publicKey(), CODE)
-  const beforeDeniz = await balanceOf(deniz.publicKey(), CODE)
+  const beforeHotel = await balanceOf(hotel.publicKey())
+  const beforeDeniz = await balanceOf(deniz.publicKey())
   log('  plan A is never submitted. waiting for its window to close')
-  await waitUntil(windows.backupStartSeconds + 3)
+  await waitUntil(request.windows.backupStartSeconds + 3)
   const expired = await submitAssembled(
     planA,
     approvalsFor(planA, { ege, emir, deniz }, config),
@@ -255,10 +186,10 @@ async function scenarioBackupPlan(world, config) {
     config,
     'plan B',
   )
-  const afterHotel = await balanceOf(hotel.publicKey(), CODE)
-  const afterDeniz = await balanceOf(deniz.publicKey(), CODE)
-  log(`  merchant ${CODE} ${beforeHotel} -> ${afterHotel}`)
-  log(`  deniz ${CODE} ${beforeDeniz} -> ${afterDeniz}`)
+  const afterHotel = await balanceOf(hotel.publicKey())
+  const afterDeniz = await balanceOf(deniz.publicKey())
+  log(`  merchant ${assetCode} ${beforeHotel} -> ${afterHotel}`)
+  log(`  deniz ${assetCode} ${beforeDeniz} -> ${afterDeniz}`)
   return {
     name: 'A expires unused, B settles with two payers, the third is untouched',
     planABodyHash: planA.bodyHash,
@@ -275,38 +206,21 @@ async function scenarioBackupPlan(world, config) {
 
 async function scenarioWrongDestination(world, config) {
   log('\nscenario 3: editing the recipient invalidates every collected signature')
-  const { asset, hotel, ege, emir, deniz, channel } = world
-  const clock = await ledgerNow()
-  const honest = termsFor(asset, hotel.publicKey(), [
-    {
-      variant: 'A',
-      legs: [leg('ege', '100', asset), leg('emir', '100', asset), leg('deniz', '100', asset)],
-    },
-  ])
-  const windows = {
-    primaryStartSeconds: clock - 60,
-    primaryEndSeconds: clock + 300,
-    backupStartSeconds: clock + 301,
-    backupEndSeconds: clock + 900,
-  }
-  const sequence = await nextSequence(channel.publicKey())
-  const addresses = { ege: ege.publicKey(), emir: emir.publicKey(), deniz: deniz.publicKey() }
-  const request = {
-    terms: honest,
-    addresses,
-    channel: channel.publicKey(),
-    sequence,
-    windows,
+  const { hotel, ege, emir, deniz } = world
+  const request = await prepareRequest(world, {
+    plans: groupPlans(world.asset).slice(0, 1),
+    primarySeconds: 300,
+    backupSeconds: 900,
     memo: 'PP-TESTNET-3',
-  }
+  })
   const original = buildPlans(request, config)[0]
   const signatures = approvalsFor(original, { ege, emir, deniz }, config)
   const tampered = buildPlans(
-    { ...request, terms: { ...honest, destination: deniz.publicKey() } },
+    { ...request, terms: { ...request.terms, destination: deniz.publicKey() } },
     config,
   )[0]
-  const beforeHotel = await balanceOf(hotel.publicKey(), CODE)
-  const beforeDeniz = await balanceOf(deniz.publicKey(), CODE)
+  const beforeHotel = await balanceOf(hotel.publicKey())
+  const beforeDeniz = await balanceOf(deniz.publicKey())
   const verdict = verifyApproval(
     {
       unsignedXdr: tampered.unsignedXdr,
@@ -317,8 +231,8 @@ async function scenarioWrongDestination(world, config) {
     config,
   )
   const rejected = await submitAssembled(tampered, signatures, config, 'tampered recipient')
-  const afterHotel = await balanceOf(hotel.publicKey(), CODE)
-  const afterDeniz = await balanceOf(deniz.publicKey(), CODE)
+  const afterHotel = await balanceOf(hotel.publicKey())
+  const afterDeniz = await balanceOf(deniz.publicKey())
   log(`  server side verdict: ${verdict.ok ? 'accepted' : verdict.reason}`)
   log(
     `  merchant ${beforeHotel} -> ${afterHotel}, redirected target ${beforeDeniz} -> ${afterDeniz}`,
@@ -338,7 +252,7 @@ async function scenarioWrongDestination(world, config) {
 }
 
 async function main() {
-  const world = await provision()
+  const world = await provisionGroup()
   const config = configFor(world.channel.secret())
   const scenarios = [
     await scenarioMainPlan(world, config),
@@ -349,9 +263,9 @@ async function main() {
     recordedAt: new Date().toISOString(),
     network: 'TESTNET',
     networkPassphrase: Networks.TESTNET,
-    horizon: HORIZON,
+    horizon: horizonUrl,
     note: 'Keypairs are generated by this script and stand in for three independent wallets. The asset is a project test asset issued here, not Circle USDC.',
-    asset: { code: CODE, issuer: world.issuer.publicKey() },
+    asset: { code: assetCode, issuer: world.issuer.publicKey() },
     accounts: {
       channel: world.channel.publicKey(),
       merchant: world.hotel.publicKey(),

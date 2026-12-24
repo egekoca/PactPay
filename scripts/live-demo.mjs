@@ -1,94 +1,21 @@
 import { writeFileSync } from 'node:fs'
-import { setTimeout as wait } from 'node:timers/promises'
-import {
-  Asset,
-  Horizon,
-  Keypair,
-  Networks,
-  Operation,
-  TransactionBuilder,
-} from '@stellar/stellar-sdk'
 import { createApp } from '../src/bootstrap/app.ts'
 import { readConfig } from '../src/bootstrap/config.ts'
 import { createContainer } from '../src/bootstrap/container.ts'
 import { startWorker } from '../src/bootstrap/worker.ts'
 
-const HORIZON = 'https://horizon-testnet.stellar.org'
-const CODE = 'PPUSD'
-const server = new Horizon.Server(HORIZON)
-const log = (...parts) => console.log(...parts)
-
-async function fund(label) {
-  const keypair = Keypair.random()
-  const response = await fetch(`https://friendbot.stellar.org?addr=${keypair.publicKey()}`)
-  if (!response.ok) throw new Error(`friendbot refused ${label}`)
-  log(`  funded ${label} ${keypair.publicKey()}`)
-  return keypair
-}
-
-async function send(source, operations, label) {
-  const account = await server.loadAccount(source.publicKey())
-  const builder = new TransactionBuilder(account, {
-    networkPassphrase: Networks.TESTNET,
-    fee: '100000',
-  }).setTimeout(90)
-  for (const operation of operations) builder.addOperation(operation)
-  const transaction = builder.build()
-  transaction.sign(source)
-  await server.submitTransaction(transaction)
-  log(`  ${label}`)
-}
-
-async function provision() {
-  log('provisioning Testnet accounts')
-  const issuer = await fund('issuer')
-  const channel = await fund('channel')
-  const ege = await fund('ege')
-  const emir = await fund('emir')
-  const deniz = await fund('deniz')
-  const hotel = await fund('hotel')
-  const asset = new Asset(CODE, issuer.publicKey())
-  for (const [name, keypair] of Object.entries({ ege, emir, deniz, hotel })) {
-    await send(keypair, [Operation.changeTrust({ asset, limit: '100000' })], `trustline ${name}`)
-  }
-  await send(
-    issuer,
-    [ege, emir, deniz].map((keypair) =>
-      Operation.payment({ destination: keypair.publicKey(), asset, amount: '1000' }),
-    ),
-    'distributed 1000 PPUSD each',
-  )
-  return { issuer, channel, ege, emir, deniz, hotel }
-}
-
-function clientFor(port) {
-  const base = `http://127.0.0.1:${port}`
-  return async (method, path, body, cookie) => {
-    const response = await fetch(base + path, {
-      method,
-      headers: {
-        'content-type': 'application/json',
-        ...(cookie ? { cookie } : {}),
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    })
-    const raw = await response.text()
-    return {
-      status: response.status,
-      body: raw ? JSON.parse(raw) : {},
-      cookie: response.headers.get('set-cookie')?.split(';')[0],
-    }
-  }
-}
-
-async function balanceOf(address) {
-  const account = await server.loadAccount(address)
-  const row = account.balances.find((entry) => entry.asset_code === CODE)
-  return row ? row.balance : '0'
-}
+import { apiClient } from './api-client.mjs'
+import {
+  assetCode,
+  balanceOf,
+  log,
+  provisionGroup,
+  signCopy,
+  waitForReceipt,
+} from './testnet-kit.mjs'
 
 function orderBody(world, issuerKey) {
-  const asset = { network: 'TESTNET', code: CODE, issuer: issuerKey }
+  const asset = { network: 'TESTNET', code: assetCode, issuer: issuerKey }
   const direct = (payerId, targetAmount) => ({ payerId, sourceAsset: asset, targetAmount })
   return {
     bookingRef: `LIVE-${Date.now().toString(36).toUpperCase()}`,
@@ -110,7 +37,7 @@ function orderBody(world, issuerKey) {
 }
 
 async function run() {
-  const world = await provision()
+  const world = await provisionGroup()
   const config = readConfig({
     PACTPAY_NETWORK: 'TESTNET',
     PACTPAY_CHANNEL_SECRET: world.channel.secret(),
@@ -120,7 +47,7 @@ async function run() {
   const { app } = createApp(container)
   const worker = startWorker(container, 1500, (line) => log(`  worker ${line}`))
   await app.listen({ port: 0, host: '127.0.0.1' })
-  const call = clientFor(app.server.address().port)
+  const call = apiClient(app.server.address().port)
   log('\nserver started against Testnet')
 
   const session = await call('POST', '/v1/merchant/session', { key: 'live-demo-key' })
@@ -159,12 +86,11 @@ async function run() {
   for (const participantId of ['ege', 'emir', 'deniz']) {
     const cookie = cookies[participantId]
     const plan = await call('GET', `/v1/orders/${orderId}/plans/A`, undefined, cookie)
-    const copy = TransactionBuilder.fromXDR(plan.body.unsignedXdr, plan.body.networkPassphrase)
-    copy.sign(world[participantId])
+    const signedXdr = signCopy(plan.body.unsignedXdr, world[participantId])
     const approved = await call(
       'POST',
       `/v1/plans/${plan.body.bodyHash}/approvals`,
-      { participantId, variant: 'A', signedXdr: copy.toXDR() },
+      { participantId, variant: 'A', signedXdr },
       cookie,
     )
     log(
@@ -175,16 +101,10 @@ async function run() {
   const released = await call('POST', `/v1/orders/${orderId}/release`, { variant: 'A' }, merchant)
   log(`release -> ${released.status} ${JSON.stringify(released.body)}`)
 
-  let receipt
-  for (let attemptNumber = 0; attemptNumber < 40 && !receipt; attemptNumber += 1) {
-    await wait(1500)
-    const found = await call('GET', `/v1/orders/${orderId}/receipt`, undefined, merchant)
-    if (found.status === 200) receipt = found.body
-  }
+  const receipt = await waitForReceipt(call, orderId, merchant)
   const after = await balanceOf(world.hotel.publicKey())
-  if (!receipt) throw new Error('no receipt was produced')
   log(`\nreceipt ${receipt.transactionHash} ledger ${receipt.ledgerSequence}`)
-  log(`merchant ${CODE} ${before} -> ${after}`)
+  log(`merchant ${assetCode} ${before} -> ${after}`)
   log(`explorer ${receipt.explorerUrl}`)
 
   const second = await call('POST', `/v1/orders/${orderId}/release`, { variant: 'B' }, merchant)
@@ -199,7 +119,7 @@ async function run() {
         network: 'TESTNET',
         channel: world.channel.publicKey(),
         merchant: world.hotel.publicKey(),
-        asset: { code: CODE, issuer: world.issuer.publicKey() },
+        asset: { code: assetCode, issuer: world.issuer.publicKey() },
         orderId,
         receipt,
         merchantBalanceBefore: before,
