@@ -38,8 +38,16 @@ belong to the recorded runs of 20 December 2026 and new runs produce new hashes.
 | Is an expired main plan rejected? | Scenario 2, plan A refused with `tx_too_late` after its window closed. | Time bounds are enforced by the network, not by the application clock. |
 | Are changes to a payee detectable? | Scenario 3, server returns `body_mismatch` and the network returns `tx_failed` with `op_bad_auth`. Merchant and redirected target balances are unchanged. | Limited to single key signers. Multi signature accounts are not supported yet. |
 | Can one payer fund a share from a different asset? | [fx and refund run](testnet-fx-refund-evidence.json). Live reference 300 XLM, signed cap 303 XLM, 300 XLM actually spent, merchant credited exactly 300 PPUSD. Hash `516cdd70d1e32017f93c7eacae42f2bc3093490bb2f0118ddb90b39d4b1ab20e`, ledger 6352687. | The market is created by the script. Real liquidity, slippage under load and a second reference source are untested. |
-| Does a refund reach the original payers? | The same run. Hash `89f1f2ccaeff6428c6e131f405d8e6b96d31e032c54e3f06174b05ef03d7a45e`. Merchant 300 to 0, both payers made whole, a repeat request returns 409. | The payer who funded in XLM is refunded in the target asset. The payment room states this to the payer. The merchant refund has no screen and runs through the API. |
+| Does a refund reach the original payers? | The same run. Hash `89f1f2ccaeff6428c6e131f405d8e6b96d31e032c54e3f06174b05ef03d7a45e`. Merchant 300 to 0, both payers made whole, a repeat request returns 409. | The payer who funded in XLM is refunded in the target asset. The payment room states this to the payer. Partial refunds are not supported. |
 | Is an unreachable payer caught before signing? | The same run. The first offer returns 409 `not_ready` naming the account with no trustline. | Checks trustline presence and authorization only, not a frozen or full account. |
+
+### Checks on 24 to 26 December 2026
+
+| Question | Observation | Limit |
+| --- | --- | --- |
+| Does the deployed site complete a console order? | An order with three guests [settled](https://stellar.expert/explorer/testnet/tx/090c3e53f40ae7012a745e8d7d90ebee4148bcfc775a38b1d228238bb1d63946) at ledger 6424877 and was [refunded](https://stellar.expert/explorer/testnet/tx/23a145b4f6adb0a3521d3f41039e596348b2038ec7dbf8fb2dd974759b8ea125). | An automated browser with a stand-in for the wallet extension. |
+| Does the walletless page settle both plans? | [Plan A](https://stellar.expert/explorer/testnet/tx/c49cf3aad3baf1f19843ee1e4df582e2b12cea3048a34ca69c6d23c2ccb83692) and [plan B](https://stellar.expert/explorer/testnet/tx/212892d89c73a5d2567f0e08aae45e0cc3f53576d31a0a9b05c8430251ef7f07) settled on the deployed site. Each second collection returned 409 `stop:paid`. | The page generates every wallet. |
+| Does the real Varial extension sign? | One extension wallet signed plan A (20 XLM total) and plan B (30 XLM total). Both settled and were refunded. Plan B was refused before its window opened. | Local server against Testnet, one real wallet beside test keys. Hashes are withheld because they identify a personal wallet, so this row cannot be checked independently. |
 
 `PPUSD` is a test asset issued by the script. It is not Circle USDC and carries no value. The
 scripts never print or store a secret key; they generate ephemeral keypairs in memory and write only

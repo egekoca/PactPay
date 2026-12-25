@@ -38,7 +38,7 @@ async function seedOrder(tag) {
     'POST',
     '/v1/orders',
     {
-      bookingRef: `LIZBON-${tag}`,
+      bookingRef: `LISBON-${tag}`,
       destination: Keypair.random().publicKey(),
       targetAsset: asset,
       targetTotalAmount: '300',
@@ -85,7 +85,7 @@ async function checkScreens(browser, width, errors) {
   const page = await browser.newPage({
     viewport: { width, height: 900 },
     reducedMotion: 'reduce',
-    locale: 'tr-TR',
+    locale: 'en-US',
   })
   page.on('pageerror', (error) => errors.push(`${width}: ${error.name}`))
   page.on('console', (message) => {
@@ -94,7 +94,7 @@ async function checkScreens(browser, width, errors) {
   page.setDefaultTimeout(5000)
   await page.goto(base, { waitUntil: 'networkidle' })
   await capture(page, 'join', width)
-  const proof = page.getByRole('region', { name: 'Testnet kayıtları' })
+  const proof = page.getByRole('region', { name: 'Testnet records' })
   await proof.getByRole('button', { name: /Plan B/ }).click()
   assert.equal(await page.locator('.flowNode').count(), 2)
   await proof.locator('summary').focus()
@@ -104,9 +104,10 @@ async function checkScreens(browser, width, errors) {
     'solid',
   )
   await proof.getByText('6351813').waitFor()
-  await page.getByRole('button', { name: 'EN', exact: true }).click()
-  await page.getByText('Recipient', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'TR', exact: true }).click()
+  await page.getByText('Alıcı', { exact: true }).waitFor()
   await capture(page, 'evidence', width)
+  await page.getByRole('button', { name: 'EN', exact: true }).click()
   await page.getByRole('button', { name: /Merchant console/i }).click()
   await capture(page, 'merchant', width)
   const code = await seedOrder(String(width))
@@ -116,7 +117,7 @@ async function checkScreens(browser, width, errors) {
     if (request.url().endsWith('/v1/invites/redeem')) exchanges++
   })
   await page.goto(`${base}/#code=${encodeURIComponent(code)}`, { waitUntil: 'domcontentloaded' })
-  const booking = page.getByRole('heading', { name: `LIZBON-${width}` })
+  const booking = page.getByRole('heading', { name: `LISBON-${width}` })
   await booking.waitFor()
   assert.ok(!page.url().includes(code), 'Remove the invite from the address bar')
   await page.reload({ waitUntil: 'domcontentloaded' })

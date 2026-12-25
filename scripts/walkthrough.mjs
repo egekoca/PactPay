@@ -31,7 +31,7 @@ export async function recordWalkthrough(browser, base, code, out) {
   await caption(page, 'Three friends want one booking. Who should front the full 300?')
   await until(5)
   await page.goto(`${base}/#code=${encodeURIComponent(code)}`)
-  await page.getByRole('heading', { name: 'LIZBON-DEMO' }).waitFor()
+  await page.getByRole('heading', { name: 'LISBON-DEMO' }).waitFor()
   await english()
   await caption(
     page,

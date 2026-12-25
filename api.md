@@ -1,30 +1,32 @@
-# HTTP sözleşmesi
+# HTTP API
 
-Bu uçlar `src/bootstrap/app.ts` ve `src/bootstrap/routes/` altında uygulandı. Oturum açan uçlar dışında her mutasyonda rol ve sipariş kapsamı denetlenir. İşletmenin kimliği oturumdan türetilir. Hatalar `status`, `code` ve `detail` alanlarıyla döner.
+Implemented in `src/bootstrap/app.ts` and `src/bootstrap/routes/`. Every mutation except the ones
+that open a session checks the caller's role and order scope. The merchant identity comes from the
+session. Errors carry `status`, `code` and `detail`.
 
-## Uçlar
+## Endpoints
 
-| Yöntem ve yol | Kim | İşlev |
-|---|---|---|
-| POST /v1/merchant/session | İşletme | İşletme anahtarını kısa bir oturuma dönüştür. |
-| POST /v1/merchant/test-session | Herkes, yalnızca Testnet | Anahtarsız, yeni kimlikli işletme oturumu aç. Yalnızca kendi oluşturduğu siparişlere erişir. Sipariş yanıtı, ziyaretçinin fonlayacağı `channel` adresini içerir. |
-| POST /v1/orders | İşletme | Siparişi ve katılım haklarını oluştur. |
-| POST /v1/invites/redeem | Davetli | Tek kullanımlık kodu ilgili katılımcıya bağlı kısa bir oturuma dönüştür. |
-| POST /v1/orders/{id}/participants | Katılımcı | Kendi Stellar adresini odaya bağla. Biçim ve tekillik denetlenir, sahiplik ancak imzayla kanıtlanır. |
-| POST /v1/orders/{id}/attempts | İşletme | Kur teklifleri ve sabitlenmiş imza planlarını oluştur. |
-| GET /v1/orders/{id} | Oda üyesi. Örnek sipariş herkese açık | Kapsamı daraltılmış güncel durum, varsa `refund` kaydı, ETag ve olay sürümü. |
-| GET /v1/orders/{id}/readiness | Siparişin katılımcısı | Yalnızca kendi payları için, plan başına bakiyenin yetip yetmediği. Bilgi amaçlıdır, yayın öncesinde herkes yeniden denetlenir. |
-| GET /v1/orders/{id}/plans/{variant} | Planda payı olan katılımcı | İmzalanacak işlem gövdesi, özeti ve kişisel tutarlar. |
-| POST /v1/plans/{hash}/approvals | Katılımcı | Kendi imzasını yalnızca beklenen işlem gövdesine ekle. |
-| POST /v1/orders/{id}/release | İşletme | Varyantı açıkça belirt ve uygunluğunu kontrol ederek yayın işini sıraya al. Yayın aynı istekte denenir. |
-| POST /v1/orders/{id}/reconcile | İşletme | Sonucu belirsiz gönderimi beklenen hash ile yeniden oku. Ağa hiç çıkmadan yarıda kalan yayını en erken 90 saniye sonra tamamlar. Süren bir iade varsa onu okur ve `detail: refund` döner. |
-| GET /v1/orders/{id}/events | Oda üyesi | SSE durum akışı. Yeniden bağlanmada Last-Event-ID kullan, sürüm boşluğunda güncel durumu yeniden oku. |
-| GET /v1/orders/{id}/receipt | Yetkili taraf | Ağ, başarılı hash, defter numarası ve satıcıya ulaşan toplam. |
-| POST /v1/orders/{id}/refunds | İşletme | Gövdesiz çağrı imzalanacak iade işlemini ve `networkPassphrase` değerini döner. `signedXdr` ile çağrı, ödemeler asıl ödeyenlerle birebir eşleşirse onu yayınlar. Yanıt kaybolduysa aynı çağrı sonucu yeniden okur. Sipariş başına tek iade. |
-| GET /v1/demo | Herkes | Oturumsuz okunabilen örnek siparişin kimliği veya `null`. |
-| GET /v1/health | Herkes | Ağ, imzalama durumu, kanal adresi ve depo türü. |
+| Method and path | Caller | Purpose |
+| --- | --- | --- |
+| POST /v1/merchant/session | Merchant | Exchange the merchant key for a short session. |
+| POST /v1/merchant/test-session | Anyone, Testnet only | Open a merchant session with a new identity and no key. It reaches only the orders it creates. The order response includes the `channel` address the visitor funds. |
+| POST /v1/orders | Merchant | Create the order and its participant invites. |
+| POST /v1/invites/redeem | Invited guest | Exchange a single use code for a short session bound to that participant. |
+| POST /v1/orders/{id}/participants | Participant | Bind a Stellar address to the seat. Format and uniqueness are checked. Ownership is proven only by the signature. |
+| POST /v1/orders/{id}/attempts | Merchant | Create the rate quotes and the frozen signing plans. |
+| GET /v1/orders/{id} | Room member. The example order is public | Current state scoped to the caller, the `refund` record if any, an ETag and the event version. |
+| GET /v1/orders/{id}/readiness | Participant | Whether the balance covers the caller's own shares, per plan. Informational. Release checks everyone again. |
+| GET /v1/orders/{id}/plans/{variant} | Participant with a share in the plan | The transaction body to sign, its hash and the caller's amounts. |
+| POST /v1/plans/{hash}/approvals | Participant | Add the caller's signature to the expected body only. |
+| POST /v1/orders/{id}/release | Merchant | Name the variant, check eligibility and queue publication. The same request attempts to publish. |
+| POST /v1/orders/{id}/reconcile | Merchant | Read an unknown submission again by its expected hash. Completes a release that never reached the network after at least 90 seconds. If a refund is in progress it reads that and returns `detail: refund`. |
+| GET /v1/orders/{id}/events | Room member | SSE state stream. Send Last-Event-ID when reconnecting and read the current state again after a version gap. |
+| GET /v1/orders/{id}/receipt | Authorized party | Network, successful hash, ledger number and total credited to the merchant. |
+| POST /v1/orders/{id}/refunds | Merchant | Without a body, returns the refund transaction to sign and its `networkPassphrase`. With `signedXdr`, publishes it only if the payments match the original payers exactly. After a lost response the same call reads the result again. One refund per order. |
+| GET /v1/demo | Anyone | Id of the example order readable without a session, or `null`. |
+| GET /v1/health | Anyone | Network, signing state, channel address and store type. |
 
-## Sipariş örneği
+## Order example
 
 ```json
 {
@@ -59,14 +61,27 @@ Bu uçlar `src/bootstrap/app.ts` ve `src/bootstrap/routes/` altında uygulandı.
 }
 ```
 
-Şemanın tamamı `src/contracts/order.ts` içindeki `createOrderSchema`. `G...` yerine tam Stellar adresi gelir. Alıcı adresini işletme istekte verir, ayrı bir işletme profili yoktur. `bookingRef` işletme başına tekildir ve kişisel bilgi içermemelidir. `sourceMaxAmount` yalnızca farklı varlıkla ödeyen payda verilir. Her planın toplamı `targetTotalAmount` ile tam eşleşmelidir. B’nin listelenmesi imza veya kabul anlamına gelmez.
+The full schema is `createOrderSchema` in `src/contracts/order.ts`. Replace `G...` with a complete
+Stellar address. The merchant supplies the recipient in the request; there is no separate merchant
+profile. `bookingRef` is unique per merchant and must not contain personal information.
+`sourceMaxAmount` is given only for a share paid from a different asset. Every plan total must equal
+`targetTotalAmount` exactly. Listing plan B is not a signature or an acceptance.
 
-## Tekrar davranışı
+## Retries and errors
 
-- `Idempotency-Key` sipariş oluşturma ve yayında okunur, isteğe bağlıdır. Aynı aktör ve anahtar farklı gövdeyle gelirse 409. Aynı gövdeyle tekrar, saklanmış yanıtı döndürmez. İkinci sipariş, rezervasyon kimliği kullanıldığı için 409 alır.
-- `If-Match` deneme, imza ve yayın isteklerinde okunur, isteğe bağlıdır. Verilen sürüm güncel değilse 412.
-- Bozuk JSON 400. Geçersiz gövde, yanlış imza, ihraççı veya tutarda 422. Rol uygun değilse 403. Çok sık istekte 429.
-- Yayın isteği kabul edilirse 202. Makbuz yalnızca zincirdeki başarı, alıcı, varlık ve miktar doğrulamasından sonra üretilir.
-- Katılımcı adına otomatik imza atılmaz. Özel anahtar alınmaz. İmzalı zarflar, davet kodları ve kimlik doğrulama sırları URL sorgusuna, analitiğe ve olay akışına girmez.
-- Oturum çerezleri imzalı, HttpOnly ve SameSite=Strict olur. Secure yalnızca `PUBLIC` ağda eklenir. Tarayıcı davet kodunu bağlantı parçasından okuyup POST ile değiştirir, sonra adresi temizler.
-- Aynı tarayıcı birden çok rol oynayacaksa `X-Pactpay-Seat` başlığı hangi HttpOnly çerezin kullanılacağını seçer. Olay akışı başlık gönderemediği için aynı değeri `seat` sorgusunda taşır. Bu değer yetki vermez, rol imzalı çerezden okunur.
+- `Idempotency-Key` is read on order creation and release, and is optional. The same actor and key
+  with a different body returns 409. A repeat with the same body does not replay the stored response:
+  a second order returns 409 because the booking reference is taken.
+- `If-Match` is read on attempts, approvals and release, and is optional. A stale version returns 412.
+- Malformed JSON returns 400. An invalid body, wrong signature, issuer or amount returns 422. A role
+  mismatch returns 403. Too many requests return 429.
+- An accepted release returns 202. A receipt exists only after the on-chain result, recipient, asset
+  and amount are verified.
+- The server never signs for a participant and never receives a private key. Signed envelopes, invite
+  codes and credentials stay out of URL queries, analytics and the event stream.
+- Session cookies are signed, HttpOnly and SameSite=Strict. Secure is added only on the `PUBLIC`
+  network. The browser reads an invite code from the URL fragment, exchanges it by POST and then
+  clears the address.
+- When one browser holds several roles, the `X-Pactpay-Seat` header selects which HttpOnly cookie to
+  use. The event stream cannot send headers, so it carries the same value in the `seat` query. The
+  value grants nothing; the role is read from the signed cookie.
