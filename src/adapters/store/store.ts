@@ -129,25 +129,18 @@ async function claimInvite(
 export function createStore(sql: Sql): Store {
   return {
     readSnapshot: (orderId) => loadSnapshot(sql, orderId),
-    createOrder: (order, participants, invites) =>
-      sql.transaction(async (tx) => {
-        await insertOrder(tx, order)
-        await insertMembers(tx, participants, invites)
-      }),
+    createOrder: (order, participants, invites) => storeOrder(sql, order, participants, invites),
+    reissueInvites: (orderId, invites) =>
+      sql.transaction((tx) => replaceCodes(tx, orderId, invites)),
     findOrderByBooking: (merchantId, bookingRef) => findOrder(sql, merchantId, bookingRef),
     findInvite: (codeDigest) => findInvite(sql, codeDigest),
     redeemInvite: (codeDigest, atSeconds) => claimInvite(sql, codeDigest, atSeconds),
     setParticipantAddress: (orderId, participantId, address) =>
-      sql.transaction(async (tx) => {
-        await tx.query(
-          'UPDATE participants SET address=$3 WHERE order_id=$1 AND participant_id=$2',
-          [orderId, participantId, address],
-        )
-        await raiseVersion(tx, orderId)
-      }),
+      sql.transaction((tx) => writeAddress(tx, orderId, participantId, address)),
     expireLapsedAttempts: (channel, ledgerTimeSeconds) =>
       expireLapsed(sql, channel, ledgerTimeSeconds),
-    openAttempt: (attempt, plans) => storeAttempt(sql, attempt, plans),
+    openAttempt: (attempt, plans, expectedVersion) =>
+      storeAttempt(sql, attempt, plans, expectedVersion),
     saveApproval: (approval) => storeApproval(sql, approval),
     releaseForPublish: (attemptId, expectedVersion, job) =>
       sql.transaction((tx) => queuePublish(tx, attemptId, expectedVersion, job)),
@@ -170,6 +163,68 @@ export function createStore(sql: Sql): Store {
     recordIdempotency: (actorId, operation, key, digest, resultRef) =>
       rememberRequest(sql, actorId, operation, key, digest, resultRef),
   }
+}
+
+async function storeOrder(
+  sql: Sql,
+  order: OrderRecord,
+  participants: readonly ParticipantRecord[],
+  invites: readonly InviteRecord[],
+): Promise<'created' | 'conflict'> {
+  try {
+    return await sql.transaction(async (tx) => {
+      await insertOrder(tx, order)
+      await insertMembers(tx, participants, invites)
+      return 'created' as const
+    })
+  } catch (error) {
+    if (isUniqueViolation(error)) return 'conflict'
+    throw error
+  }
+}
+
+async function replaceCodes(
+  tx: Sql,
+  orderId: string,
+  invites: Parameters<Store['reissueInvites']>[1],
+): Promise<readonly string[]> {
+  const reissued: string[] = []
+  for (const { participantId, codeDigest } of invites) {
+    const replaced = await tx.query(
+      `UPDATE invites SET code_digest=$3
+       WHERE order_id=$1 AND participant_id=$2 AND redeemed_at_seconds IS NULL
+       RETURNING participant_id`,
+      [orderId, participantId, codeDigest],
+    )
+    if (replaced.rows.length === 1) reissued.push(participantId)
+  }
+  return reissued
+}
+
+// Opening an attempt takes the same row lock, so an address and the plans that name it never cross.
+async function lockVersion(tx: Sql, orderId: string): Promise<number | undefined> {
+  const locked = await tx.query('SELECT version FROM orders WHERE id=$1 FOR UPDATE', [orderId])
+  const row = locked.rows[0]
+  return row && Number(row.version)
+}
+
+async function writeAddress(
+  tx: Sql,
+  orderId: string,
+  participantId: string,
+  address: string,
+): Promise<boolean> {
+  await lockVersion(tx, orderId)
+  const written = await tx.query(
+    `UPDATE participants SET address=$3 WHERE order_id=$1 AND participant_id=$2
+       AND NOT EXISTS (SELECT 1 FROM attempts WHERE order_id=$1
+         AND stage IN ('COLLECTING','SIGNING','SUBMITTED','UNKNOWN'))
+     RETURNING participant_id`,
+    [orderId, participantId, address],
+  )
+  if (written.rows.length !== 1) return false
+  await raiseVersion(tx, orderId)
+  return true
 }
 
 async function insertMembers(
@@ -195,10 +250,12 @@ async function insertMembers(
 }
 
 // A COLLECTING attempt never received the channel signature. Past its last time bound the network
-// can no longer include either body, so its channel is free for the next booking.
+// can no longer include any body it offered, so its channel is free for the next booking.
 async function expireLapsed(sql: Sql, channel: string, ledgerTimeSeconds: number): Promise<void> {
   await sql.query(
-    "UPDATE attempts SET stage='EXPIRED' WHERE channel=$1 AND stage='COLLECTING' AND end_b<$2",
+    `UPDATE attempts SET stage='EXPIRED' WHERE channel=$1 AND stage='COLLECTING' AND $2 >
+       CASE WHEN EXISTS (SELECT 1 FROM plans WHERE attempt_id=attempts.id AND variant='B')
+         THEN end_b ELSE end_a END`,
     [channel, ledgerTimeSeconds],
   )
 }
@@ -207,9 +264,11 @@ async function storeAttempt(
   sql: Sql,
   attempt: AttemptRecord,
   plans: readonly PlanRecord[],
-): Promise<'opened' | 'conflict'> {
+  expectedVersion: number,
+): Promise<'opened' | 'conflict' | 'stale'> {
   try {
     return await sql.transaction(async (tx) => {
+      if ((await lockVersion(tx, attempt.orderId)) !== expectedVersion) return 'stale' as const
       await insertAttempt(tx, attempt, plans)
       await raiseVersion(tx, attempt.orderId)
       return 'opened' as const
@@ -293,9 +352,7 @@ async function queuePublish(
   expectedVersion: number,
   job: PublishJob,
 ): Promise<'queued' | 'conflict'> {
-  const locked = await tx.query('SELECT version FROM orders WHERE id=$1 FOR UPDATE', [job.orderId])
-  const current = locked.rows[0]
-  if (!current || Number(current.version) !== expectedVersion) return 'conflict'
+  if ((await lockVersion(tx, job.orderId)) !== expectedVersion) return 'conflict'
   const moved = await tx.query(
     "UPDATE attempts SET stage='SIGNING' WHERE id=$1 AND stage='COLLECTING' RETURNING id",
     [attemptId],

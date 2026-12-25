@@ -99,6 +99,8 @@ test('A paid order can only move on to a refund', () => {
 test('A quote outside the reference band is refused before signing', () => {
   assert.ok(quoteAccepted('92.7', '90', 300))
   assert.equal(quoteAccepted('92.7000001', '90', 300), false)
+  // The network refuses a payment whose cap is below the price, so such a cap is no offer.
+  assert.equal(quoteAccepted('89.9999999', '90', 300), false)
   assert.equal(withinTolerance(readQuoteGuard('90', '90', 0)), true)
   assert.throws(() => readQuoteGuard('90', '90', 10_000))
   assert.throws(() => readQuoteGuard('0', '90', 300))

@@ -18,7 +18,7 @@ PACTPAY_CHANNEL_SECRET=S... PACTPAY_NETWORK=TESTNET npm run dev:api
 | `PACTPAY_NETWORK` | `TESTNET` | `TESTNET`, `PUBLIC` or `LOCAL` |
 | `PACTPAY_CHANNEL_SECRET` | unset | Fee channel seed. Without it the server refuses to publish. |
 | `PACTPAY_DATABASE_URL` | unset | PostgreSQL connection string. `POSTGRES_URL` is read when it is unset. With neither, the server uses in-memory PGlite. |
-| `PACTPAY_MERCHANT_KEY` | `pactpay-dev-merchant` | Sign-in key for the house merchant. Open Testnet sessions do not use it. |
+| `PACTPAY_MERCHANT_KEY` | `pactpay-dev-merchant` | Sign-in key for the house merchant. Open Testnet sessions do not use it. With a channel secret or on `PUBLIC` the default is refused, so set your own key or that sign-in stays closed. |
 | `PACTPAY_MERCHANT_ID` | fixed demo id | Merchant id of the house merchant |
 | `PACTPAY_SESSION_SECRET` | random per process | Signs session cookies. Set it when more than one instance answers requests. |
 | `PACTPAY_DEMO_ORDER_ID` | unset | One order anyone may read without a session |

@@ -71,7 +71,7 @@ async function buildTrial(
     // The backup trial uses the shortest main window so nobody waits long for it to lapse.
     mainWindowSeconds: scenario === 'B' ? 60 : 900,
   }
-  const order = toOrder(draft, 'LIZBON-2048')
+  const order = toOrder(draft, `LISBON-${Date.now().toString(36).toUpperCase()}`)
   if (!order) throw new TrialError('server')
   const created = unwrap(await merchantApi.createOrder(order))
   if (!created.channel) throw new TrialError('server')

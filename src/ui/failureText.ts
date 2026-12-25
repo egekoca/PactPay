@@ -13,6 +13,9 @@ const byDetail: Readonly<Record<string, keyof Phrases>> = {
   'rebuild:not_payable': 'notPayable',
   'rebuild:stale_quote': 'staleQuote',
   total_amount: 'checkFields',
+  destination: 'checkFields',
+  issuer: 'checkFields',
+  'the order changed while plans were built': 'orderChanged',
   leg_amount: 'checkFields',
   'fee channel is not funded yet': 'networkBusy',
 }

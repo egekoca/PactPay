@@ -220,7 +220,6 @@ export function MerchantConsole({
     setDraft((current) => ({ ...current, destination })),
   )
   const order = useOrderStream(merchantApi, merchant.orderId)
-  const signer = test.merchant?.address === order?.destination ? test.merchant?.wallet : wallet
   return (
     <div className="sheet">
       <div>
@@ -251,7 +250,7 @@ export function MerchantConsole({
             phrases={phrases}
             language={language}
             merchant={merchant}
-            wallet={signer ?? wallet}
+            wallet={test.walletFor(order.destination) ?? wallet}
           />
         ) : null}
       </div>

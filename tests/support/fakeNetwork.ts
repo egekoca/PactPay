@@ -4,6 +4,7 @@ import {
   Keypair,
   Networks,
   Operation,
+  StrKey,
   TransactionBuilder,
 } from '@stellar/stellar-sdk'
 import { orderChannel } from '../../src/adapters/stellar/channels.ts'
@@ -165,6 +166,7 @@ export function createFakeNetwork(startSeconds = 1_700_000_000): FakeNetwork {
     networkPassphrase: config.networkPassphrase,
     channelAddress: config.channelAddress,
     orderChannel: (orderId) => orderChannel(orderId, config),
+    validAddress: (address) => StrKey.isValidEd25519PublicKey(address),
     status: async (): Promise<LedgerStatus> => ({
       ledgerTimeSeconds: clock,
       ledgerFresh: fresh,

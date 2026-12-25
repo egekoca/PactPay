@@ -5,7 +5,8 @@ import type { StellarNetwork } from '../domain/asset.ts'
 export type AppConfig = Readonly<{
   stellar: StellarConfig
   databaseUrl: string | undefined
-  merchantKey: string
+  // Undefined closes the house sign-in. Open Testnet sessions do not need it.
+  merchantKey: string | undefined
   merchantId: string
   port: number
   signingEnabled: boolean
@@ -16,6 +17,14 @@ export type AppConfig = Readonly<{
 }>
 
 const demoMerchantId = '00000000-0000-4000-a000-000000000001'
+
+const developmentKey = 'pactpay-dev-merchant'
+
+// The development key is published with the source, so it opens only a server that cannot publish.
+function readMerchantKey(value: string | undefined, exposed: boolean): string | undefined {
+  const key = value || developmentKey
+  return exposed && key === developmentKey ? undefined : key
+}
 
 function readNetwork(value: string | undefined): StellarNetwork {
   if (value === 'PUBLIC') return 'PUBLIC'
@@ -45,8 +54,10 @@ export function readConfig(env: Readonly<Record<string, string | undefined>>): A
     // A managed Postgres add-on supplies POSTGRES_URL. Either name selects the real database;
     // with neither, the server falls back to an in-memory one that does not survive a restart.
     databaseUrl: env.PACTPAY_DATABASE_URL ?? env.POSTGRES_URL,
-    // A development key keeps the demo runnable; a deployment must set its own.
-    merchantKey: env.PACTPAY_MERCHANT_KEY ?? 'pactpay-dev-merchant',
+    merchantKey: readMerchantKey(
+      env.PACTPAY_MERCHANT_KEY,
+      network === 'PUBLIC' || channel.secret !== '',
+    ),
     merchantId: env.PACTPAY_MERCHANT_ID ?? demoMerchantId,
     port: Number(env.PORT ?? 8787),
     signingEnabled: channel.secret !== '',

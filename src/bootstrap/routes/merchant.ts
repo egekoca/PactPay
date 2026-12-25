@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { toOrderTerms } from '../../adapters/view/fromInput.ts'
 import { openAttempt } from '../../application/attempt.ts'
-import { createOrder } from '../../application/createOrder.ts'
+import { createOrder, repeatOrder } from '../../application/createOrder.ts'
 import { publishStep, recover } from '../../application/publish.ts'
 import { offerRefund, readBackRefund, submitRefund } from '../../application/refunds.ts'
 import { releaseOrder } from '../../application/release.ts'
@@ -30,19 +30,20 @@ function merchantOf(request: FastifyRequest, sessions: SessionStore) {
   return session?.role === 'merchant' ? session : undefined
 }
 
-// True when the actor already used this key for a different body. A repeat of the same body goes
-// on to the use case, whose own uniqueness rules stop a second effect.
-async function keyConflicts(
+// Undefined without a key, 'conflict' when the actor already used it for a different body, and
+// otherwise the reference stored with the first use.
+async function claimKey(
   context: RouteContext,
   request: FastifyRequest,
   actorId: string,
   operation: string,
-): Promise<boolean> {
+  resultRef = '',
+) {
   const key = idempotencyKey(request)
-  if (!key) return false
+  if (!key) return undefined
   const { store } = context.container.services
   const digest = digestOf(request.body)
-  return (await store.recordIdempotency(actorId, operation, key, digest, '')) === 'conflict'
+  return store.recordIdempotency(actorId, operation, key, digest, resultRef)
 }
 
 function refuseReusedKey(reply: FastifyReply) {
@@ -52,7 +53,7 @@ function refuseReusedKey(reply: FastifyReply) {
 async function openSession(context: RouteContext, request: FastifyRequest, reply: FastifyReply) {
   const { config } = context.container
   const body = merchantKeySchema.safeParse(request.body)
-  if (body.data?.key !== config.merchantKey) {
+  if (!config.merchantKey || body.data?.key !== config.merchantKey) {
     return problem(reply, 401, 'bad_key', 'merchant key is not accepted')
   }
   const token = context.sessions.open({
@@ -60,12 +61,13 @@ async function openSession(context: RouteContext, request: FastifyRequest, reply
     merchantId: config.merchantId,
     open: false,
   })
-  setSessionCookie(request, reply, token, config.stellar.network === 'PUBLIC')
+  setSessionCookie(request, reply, token, config.stellar.network)
   return reply.send({ role: 'merchant' })
 }
 
 // Anyone may act as a merchant on Testnet. Each visitor gets a fresh merchant id, so the session
-// reaches nothing except the orders it creates itself.
+// reaches nothing except the orders it creates itself. Asking again keeps that id, or a second
+// order would lock the visitor out of the first.
 async function openTestSession(
   context: RouteContext,
   request: FastifyRequest,
@@ -75,9 +77,10 @@ async function openTestSession(
   if (config.stellar.network !== 'TESTNET' || !config.signingEnabled) {
     return problem(reply, 403, 'forbidden', 'open sessions exist only on a signing Testnet server')
   }
-  const merchantId = services.ids.newId()
+  const current = merchantOf(request, context.sessions)
+  const merchantId = current?.open ? current.merchantId : services.ids.newId()
   const token = context.sessions.open({ role: 'merchant', merchantId, open: true })
-  setSessionCookie(request, reply, token, false)
+  setSessionCookie(request, reply, token, config.stellar.network)
   return reply.status(201).send({ role: 'merchant' })
 }
 
@@ -87,9 +90,16 @@ async function postOrder(context: RouteContext, request: FastifyRequest, reply: 
   const { merchantId } = merchant
   const parsed = createOrderSchema.safeParse(request.body)
   if (!parsed.success) return problem(reply, 422, 'invalid_body', parsed.error.message)
-  if (await keyConflicts(context, request, merchantId, 'create_order'))
-    return refuseReusedKey(reply)
-  const result = await createOrder(context.container.services, {
+  const { services } = context.container
+  const freshId = services.ids.newId()
+  const claim = await claimKey(context, request, merchantId, 'create_order', freshId)
+  if (claim === 'conflict') return refuseReusedKey(reply)
+  const orderId = claim?.resultRef || freshId
+  const channel = merchant.open ? { channel: services.ledger.orderChannel(orderId) } : {}
+  const repeated = claim?.kind === 'replay' ? await repeatOrder(services, orderId) : undefined
+  if (repeated) return reply.status(201).send({ ...repeated, ...channel })
+  const result = await createOrder(services, {
+    orderId,
     merchantId,
     bookingRef: parsed.data.bookingRef,
     terms: toOrderTerms(parsed.data),
@@ -98,10 +108,7 @@ async function postOrder(context: RouteContext, request: FastifyRequest, reply: 
     backupHoldSeconds: parsed.data.backupHoldSeconds,
   })
   if (!result.ok) return refuse(reply, result)
-  const channel = merchant.open
-    ? context.container.services.ledger.orderChannel(result.value.orderId)
-    : undefined
-  return reply.status(201).send({ ...result.value, ...(channel ? { channel } : {}) })
+  return reply.status(201).send({ ...result.value, ...channel })
 }
 
 async function postAttempt(
@@ -144,7 +151,7 @@ async function postRelease(
   if (versionMismatch(request, current.order.version)) {
     return refuseStaleVersion(reply)
   }
-  if (await keyConflicts(context, request, merchantId, `release:${id}`))
+  if ((await claimKey(context, request, merchantId, `release:${id}`)) === 'conflict')
     return refuseReusedKey(reply)
   const result = await releaseOrder(context.container.services, {
     orderId: id,

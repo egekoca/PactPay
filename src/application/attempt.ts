@@ -110,8 +110,9 @@ export async function openAttempt(
     ...plan,
     references: quoted.references[plan.variant] ?? {},
   }))
-  if ((await services.store.openAttempt(attempt, plans)) === 'conflict')
-    return fail('conflict', 'another attempt already holds the channel')
+  const stored = await services.store.openAttempt(attempt, plans, snapshot.order.version)
+  if (stored === 'stale') return fail('conflict', 'the order changed while plans were built')
+  if (stored === 'conflict') return fail('conflict', 'another attempt already holds the channel')
   services.notifier.publish(snapshot.order.id, snapshot.order.version)
   return succeed({ attemptId, revision, sequence })
 }

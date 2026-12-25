@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { Failure, UseCaseError } from '../application/result.ts'
+import type { StellarNetwork } from '../domain/asset.ts'
 import { type Session, type SessionStore, sessionLifetimeSeconds } from './sessions.ts'
 
 const sessionCookie = 'pp_session'
@@ -59,10 +60,10 @@ export function setSessionCookie(
   request: FastifyRequest,
   reply: FastifyReply,
   token: string,
-  secure: boolean,
+  network: StellarNetwork,
 ): void {
   const flags = ['Path=/', 'HttpOnly', 'SameSite=Strict', `Max-Age=${sessionLifetimeSeconds}`]
-  if (secure) flags.push('Secure')
+  if (network === 'PUBLIC' || request.protocol === 'https') flags.push('Secure')
   reply.header(
     'Set-Cookie',
     `${sessionCookieName(request)}=${encodeURIComponent(token)}; ${flags.join('; ')}`,
@@ -94,13 +95,24 @@ export type Throttle = Readonly<{ allow: (key: string) => boolean }>
 
 export function createThrottle(limit: number, windowMs: number, nowMs: () => number): Throttle {
   const seen = new Map<string, number[]>()
+  let sweptAt = nowMs()
+  const forgetIdle = (now: number) => {
+    if (now - sweptAt < windowMs) return
+    sweptAt = now
+    for (const [key, hits] of seen) {
+      if (now - (hits.at(-1) ?? 0) >= windowMs) seen.delete(key)
+    }
+  }
   return {
     allow: (key) => {
       const now = nowMs()
+      forgetIdle(now)
       const hits = (seen.get(key) ?? []).filter((at) => now - at < windowMs)
-      hits.push(now)
+      // A refused request is not counted, so a caller that slows down is served again.
+      const allowed = hits.length < limit
+      if (allowed) hits.push(now)
       seen.set(key, hits)
-      return hits.length <= limit
+      return allowed
     },
   }
 }

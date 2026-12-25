@@ -24,14 +24,14 @@ export function readQuoteGuard(
 }
 
 // A signed sendMax is the only cap the network enforces, so the offer is checked against an
-// independent reference before the payer sees it rather than after submission.
+// independent reference before the payer sees it. A cap below that price can only fail on the
+// network, so the tolerance applies above it.
 export function withinTolerance(guard: QuoteGuard): boolean {
   const { sourceMaxUnits, referenceUnits, toleranceBps } = guard
-  const drift =
-    sourceMaxUnits > referenceUnits
-      ? sourceMaxUnits - referenceUnits
-      : referenceUnits - sourceMaxUnits
-  return drift * basisPointScale <= BigInt(toleranceBps) * referenceUnits
+  if (sourceMaxUnits < referenceUnits) return false
+  return (
+    (sourceMaxUnits - referenceUnits) * basisPointScale <= BigInt(toleranceBps) * referenceUnits
+  )
 }
 
 export function quoteAccepted(sourceMax: string, reference: string, toleranceBps: number): boolean {

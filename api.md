@@ -9,7 +9,7 @@ session. Errors carry `status`, `code` and `detail`.
 | Method and path | Caller | Purpose |
 | --- | --- | --- |
 | POST /v1/merchant/session | Merchant | Exchange the merchant key for a short session. |
-| POST /v1/merchant/test-session | Anyone, Testnet only | Open a merchant session with a new identity and no key. It reaches only the orders it creates. The order response includes the `channel` address the visitor funds. |
+| POST /v1/merchant/test-session | Anyone, Testnet only | Open a merchant session with a new identity and no key. A caller that already holds one keeps its identity. It reaches only the orders it creates. The order response includes the `channel` address the visitor funds. |
 | POST /v1/orders | Merchant | Create the order and its participant invites. |
 | POST /v1/invites/redeem | Invited guest | Exchange a single use code for a short session bound to that participant. |
 | POST /v1/orders/{id}/participants | Participant | Bind a Stellar address to the seat. Format and uniqueness are checked. Ownership is proven only by the signature. |
@@ -70,8 +70,9 @@ profile. `bookingRef` is unique per merchant and must not contain personal infor
 ## Retries and errors
 
 - `Idempotency-Key` is read on order creation and release, and is optional. The same actor and key
-  with a different body returns 409. A repeat with the same body does not replay the stored response:
-  a second order returns 409 because the booking reference is taken.
+  with a different body returns 409. A repeated order request with the same body returns the same
+  order with new codes for the seats nobody took yet, and the earlier codes of those seats stop
+  working. A repeated release runs the usual checks again and never publishes twice.
 - `If-Match` is read on attempts, approvals and release, and is optional. A stale version returns 412.
 - Malformed JSON returns 400. An invalid body, wrong signature, issuer or amount returns 422. A role
   mismatch returns 403. Too many requests return 429.
@@ -79,8 +80,8 @@ profile. `bookingRef` is unique per merchant and must not contain personal infor
   and amount are verified.
 - The server never signs for a participant and never receives a private key. Signed envelopes, invite
   codes and credentials stay out of URL queries, analytics and the event stream.
-- Session cookies are signed, HttpOnly and SameSite=Strict. Secure is added only on the `PUBLIC`
-  network. The browser reads an invite code from the URL fragment, exchanges it by POST and then
+- Session cookies are signed, HttpOnly and SameSite=Strict. Secure is added on the `PUBLIC`
+  network and whenever the request arrived over HTTPS. The browser reads an invite code from the URL fragment, exchanges it by POST and then
   clears the address.
 - When one browser holds several roles, the `X-Pactpay-Seat` header selects which HttpOnly cookie to
   use. The event stream cannot send headers, so it carries the same value in the `seat` query. The

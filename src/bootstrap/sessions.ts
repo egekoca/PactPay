@@ -10,7 +10,9 @@ export type SessionStore = Readonly<{
   read: (token: string | undefined) => Session | undefined
 }>
 
-export const sessionLifetimeSeconds = 60 * 60 * 6
+// Two plan windows of a day each and a day to refund. An invite cannot be redeemed twice, so a
+// session that ended earlier would lock its holder out of a running order.
+export const sessionLifetimeSeconds = 60 * 60 * 24 * 3
 
 function sign(payload: string, secret: string): string {
   return createHmac('sha256', secret).update(payload).digest('base64url')
@@ -43,7 +45,7 @@ function readPayload(payload: string, nowSeconds: number): Session | undefined {
 
 // A signed cookie carries the role itself, so the server derives it without shared memory. That
 // matters on a serverless host where no two requests share a process. The token cannot be revoked
-// before it expires, so the lifetime is kept short.
+// before it expires, so the lifetime is no longer than one order can run.
 export function createSessionStore(
   nowSeconds: () => number,
   secret: string = randomBytes(32).toString('hex'),

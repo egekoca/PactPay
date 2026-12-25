@@ -161,7 +161,7 @@ Node.js 24 is the only requirement. No database, wallet or environment variable 
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund
-npm run check     # layer policy, lint, strict types, 132 tests, 13 SQL constraint cases, build
+npm run check     # layer policy, lint, strict types, 146 tests, 13 SQL constraint cases, build
 npm run demo      # offline replay of recorded Stellar Core transactions
 ```
 

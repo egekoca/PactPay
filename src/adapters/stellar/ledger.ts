@@ -1,3 +1,4 @@
+import { StrKey } from '@stellar/stellar-sdk'
 import type { LedgerPort } from '../../application/ports.ts'
 import { orderChannel } from './channels.ts'
 import type { StellarConfig } from './config.ts'
@@ -20,6 +21,7 @@ export function createLedger(config: StellarConfig): LedgerPort {
     networkPassphrase: config.networkPassphrase,
     channelAddress: config.channelAddress,
     orderChannel: (orderId) => orderChannel(orderId, config),
+    validAddress: (address) => StrKey.isValidEd25519PublicKey(address),
     status: (channel) => readStatus(channel, config),
     buildPlans: async (request) => buildPlans(request, config),
     verifyApproval: async (probe) => verifyApproval(probe, config),

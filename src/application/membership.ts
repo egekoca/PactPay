@@ -1,4 +1,3 @@
-import { isAccountId } from '../domain/asset.ts'
 import { attemptHoldsChannel } from '../domain/lifecycle.ts'
 import type { Services } from './ports.ts'
 import { fail, type Outcome, succeed } from './result.ts'
@@ -20,7 +19,8 @@ export async function bindAddress(
   membership: Membership,
   address: string,
 ): Promise<Outcome<Membership>> {
-  if (!isAccountId(address)) return fail('invalid_terms', 'address is not a Stellar account id')
+  if (!services.ledger.validAddress(address))
+    return fail('invalid_terms', 'address is not a Stellar account id')
   const snapshot = await services.store.readSnapshot(membership.orderId)
   if (!snapshot) return fail('not_found', 'order does not exist')
   if (snapshot.order.status !== 'OPEN') return fail('invalid_state', 'order is closed')
@@ -36,7 +36,9 @@ export async function bindAddress(
     (entry) => entry.address === address && entry.participantId !== membership.participantId,
   )
   if (taken) return fail('conflict', 'address already belongs to another participant')
-  await services.store.setParticipantAddress(membership.orderId, membership.participantId, address)
+  const { orderId, participantId } = membership
+  if (!(await services.store.setParticipantAddress(orderId, participantId, address)))
+    return fail('conflict', 'an attempt is already collecting signatures')
   services.notifier.publish(membership.orderId, snapshot.order.version)
   return succeed(membership)
 }

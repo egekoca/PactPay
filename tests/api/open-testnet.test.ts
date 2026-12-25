@@ -262,3 +262,69 @@ test('A payer learns about a short balance before anyone signs', async (t) => {
   })
   assert.equal((await read(session.cookie)).status, 403)
 })
+
+test('Opening another order keeps an open merchant in control of the first', async (t) => {
+  const { harness, send } = await start(t)
+  const first = { cookie: (await send('POST', '/v1/merchant/test-session', {})).cookie }
+  const created = await send('POST', '/v1/orders', orderBody(harness, 'FIRST'), first)
+  const again = await send('POST', '/v1/merchant/test-session', {}, first)
+  assert.equal(again.status, 201)
+  const renewed = { cookie: again.cookie }
+  const url = `/v1/orders/${created.body.orderId}`
+  assert.equal((await send('GET', url, undefined, renewed)).status, 200)
+})
+
+test('A repeated order request returns the same order with codes that still work', async (t) => {
+  const { harness, send } = await start(t)
+  const cookie = (await send('POST', '/v1/merchant/test-session', {})).cookie
+  const headers = { cookie, 'idempotency-key': 'lost-reply-01' }
+  const place = () => send('POST', '/v1/orders', orderBody(harness, 'LOST'), headers)
+  const invites = (reply: Reply) => reply.body.invites as { participantId: string; code: string }[]
+  const redeem = (code = '') => send('POST', '/v1/invites/redeem', { code })
+  const [once, twin] = await Promise.all([place(), place()])
+  const orderIds = [once, twin].flatMap(({ body }) => (body.orderId ? [body.orderId] : []))
+  assert.equal(new Set(orderIds).size, 1)
+
+  const repeat = await place()
+  assert.equal(repeat.status, 201)
+  assert.equal(repeat.body.orderId, orderIds[0])
+  assert.equal(invites(repeat).length, 3)
+  assert.equal((await redeem(invites(repeat)[0]?.code)).status, 200)
+  // A seat somebody already took is never handed out again.
+  assert.equal(invites(await place()).length, 2)
+})
+
+test('A session outlives both plan windows and is Secure behind HTTPS', async (t) => {
+  const harness = await createHarness()
+  const { app } = createApp(
+    {
+      services: harness.services,
+      config: {
+        ...readConfig({}),
+        stellar: harness.network.config,
+        signingEnabled: true,
+        trustProxy: true,
+      },
+      sql: harness.sql,
+      subscribe: () => () => undefined,
+    },
+    harness.network.nowSeconds,
+  )
+  t.after(async () => {
+    await app.close()
+    await harness.close()
+  })
+  const open = async (protocol: string) => {
+    const reply = await app.inject({
+      method: 'POST',
+      url: '/v1/merchant/test-session',
+      headers: { 'x-forwarded-proto': protocol },
+      payload: {},
+    })
+    return String(reply.headers['set-cookie'])
+  }
+  const cookie = await open('https')
+  assert.match(cookie, /; Secure/)
+  assert.doesNotMatch(await open('http'), /; Secure/)
+  assert.ok(Number(/Max-Age=(\d+)/.exec(cookie)?.[1]) > 2 * 86_400)
+})

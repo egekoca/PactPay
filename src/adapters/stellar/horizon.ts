@@ -9,7 +9,7 @@ import type {
   ReadinessProbe,
   SubmitOutcome,
 } from '../../application/ports.ts'
-import { parseUnits } from '../../domain/amount.ts'
+import { parseUnits, sumUnits } from '../../domain/amount.ts'
 import { type AssetRef, isNativeAsset, sameAsset } from '../../domain/asset.ts'
 import type { StellarConfig } from './config.ts'
 import { toHex } from './hex.ts'
@@ -22,7 +22,14 @@ type AssetRow = Readonly<{
 }>
 type EffectRow = AssetRow & Readonly<{ type: string; account?: string; amount?: string }>
 type BalanceRow = AssetRow &
-  Readonly<{ balance: string; selling_liabilities?: string; is_authorized?: boolean }>
+  Readonly<{
+    balance: string
+    limit?: string
+    buying_liabilities?: string
+    selling_liabilities?: string
+    is_authorized?: boolean
+  }>
+type PathRow = Readonly<{ source_amount: string; path: readonly unknown[] }>
 type AccountRow = Readonly<{
   balances: readonly BalanceRow[]
   subentry_count: number
@@ -176,6 +183,28 @@ export function canSpend(account: AccountRow, asset: AssetRef, needUnits: bigint
   return balanceUnits(row.balance) - offered - lockedUnits(account, asset) >= needUnits
 }
 
+export function canHold(
+  { balances }: Pick<AccountRow, 'balances'>,
+  asset: AssetRef,
+  units: bigint,
+): boolean {
+  if (isNativeAsset(asset)) return true
+  const row = balances.find((entry) => sameAsset(assetOf(entry, asset.network), asset))
+  if (!row || row.is_authorized === false) return false
+  if (row.limit === undefined) return true
+  const held = balanceUnits(row.balance) + balanceUnits(row.buying_liabilities ?? '0')
+  return balanceUnits(row.limit) - held >= units
+}
+
+// The signed payment names no intermediate asset, so a cheaper route through one is not a price
+// the payer can get.
+export function directSourceAmount(rows: readonly PathRow[]): string | undefined {
+  return rows
+    .filter((row) => row.path.length === 0)
+    .map((row) => row.source_amount)
+    .sort((left, right) => (parseUnits(left) < parseUnits(right) ? -1 : 1))[0]
+}
+
 async function payerReady(
   server: Horizon.Server,
   address: string,
@@ -202,9 +231,7 @@ export async function readQuote(probe: QuoteProbe, config: StellarConfig): Promi
         probe.targetAmount,
       )
       .call()
-    const best = found.records
-      .map((row) => row.source_amount)
-      .sort((left, right) => (parseUnits(left) < parseUnits(right) ? -1 : 1))[0]
+    const best = directSourceAmount(found.records)
     if (!best) return { kind: 'unavailable', detail: 'no route' }
     return { kind: 'quoted', sourceAmount: best }
   } catch {
@@ -221,11 +248,7 @@ export async function canReceive(
 ): Promise<boolean> {
   if (isNativeAsset(asset)) return true
   try {
-    const account = await createServer(config).loadAccount(address)
-    const rows: readonly BalanceRow[] = account.balances
-    return rows.some(
-      (row) => sameAsset(assetOf(row, asset.network), asset) && row.is_authorized !== false,
-    )
+    return canHold(await createServer(config).loadAccount(address), asset, 0n)
   } catch {
     return false
   }
@@ -235,10 +258,10 @@ async function recipientReady(
   server: Horizon.Server,
   address: string,
   asset: AssetRef,
+  units: bigint,
 ): Promise<boolean> {
   try {
-    const rows: readonly BalanceRow[] = (await server.loadAccount(address)).balances
-    return isNativeAsset(asset) || rows.some((row) => sameAsset(assetOf(row, asset.network), asset))
+    return canHold(await server.loadAccount(address), asset, units)
   } catch {
     return false
   }
@@ -249,7 +272,9 @@ export async function readReadiness(
   config: StellarConfig,
 ): Promise<Readiness> {
   const server = createServer(config)
-  const recipientsReady = await recipientReady(server, probe.destination, probe.targetAsset)
+  const incoming = sumUnits(probe.legs.map((leg) => leg.targetAmount))
+  const { destination, targetAsset } = probe
+  const recipientsReady = await recipientReady(server, destination, targetAsset, incoming)
   const checks = await Promise.all(
     probe.legs.map(async (leg) => {
       const address = probe.addresses[leg.payerId]

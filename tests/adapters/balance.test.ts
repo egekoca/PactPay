@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { canSpend } from '../../src/adapters/stellar/horizon.ts'
+import { canHold, canSpend, directSourceAmount } from '../../src/adapters/stellar/horizon.ts'
 
 const native = { network: 'TESTNET' as const, code: 'XLM', issuer: undefined }
 const account = (balance: string, change = {}) => ({
@@ -30,4 +30,31 @@ test('An amount already promised to an offer cannot pay a share', () => {
   assert.equal(canSpend(account('5', { balances: [row] }), asset, hundred), true)
   const promised = { ...row, selling_liabilities: '1.0000000' }
   assert.equal(canSpend(account('5', { balances: [promised] }), asset, hundred), false)
+})
+
+test('A recipient needs an authorized trustline with room for the whole total', () => {
+  const issuer = `G${'A'.repeat(55)}`
+  const asset = { network: 'TESTNET' as const, code: 'PPUSD', issuer }
+  const row = {
+    asset_type: 'credit_alphanum12',
+    asset_code: 'PPUSD',
+    asset_issuer: issuer,
+    balance: '50.0000000',
+    limit: '150.0000000',
+  }
+  const holds = (change: object) =>
+    canHold(account('5', { balances: [{ ...row, ...change }] }), asset, hundred)
+  assert.equal(holds({}), true)
+  assert.equal(holds({ is_authorized: false }), false)
+  assert.equal(holds({ limit: '149.9999999' }), false)
+  assert.equal(holds({ buying_liabilities: '0.0000001' }), false)
+  assert.equal(canHold(account('5'), asset, hundred), false)
+  assert.equal(canHold(account('5'), native, hundred), true)
+})
+
+test('Only a route the signed payment can take counts as a price', () => {
+  const direct = { source_amount: '120.0000000', path: [] }
+  const hop = { source_amount: '100.0000000', path: [{ asset_type: 'native' }] }
+  assert.equal(directSourceAmount([hop, direct]), '120.0000000')
+  assert.equal(directSourceAmount([hop]), undefined)
 })

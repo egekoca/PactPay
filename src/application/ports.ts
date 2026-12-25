@@ -175,6 +175,8 @@ export type LedgerPort = Readonly<{
   networkPassphrase: string
   channelAddress: string
   orderChannel: (orderId: string) => string
+  // Checks the checksum too, so a mistyped character is caught.
+  validAddress: (address: string) => boolean
   status: (channel: string) => Promise<LedgerStatus>
   buildPlans: (request: BuildRequest) => Promise<readonly BuiltPlan[]>
   verifyApproval: (probe: ApprovalProbe) => Promise<ApprovalVerdict>
@@ -195,17 +197,28 @@ export type Store = Readonly<{
     order: OrderRecord,
     participants: readonly ParticipantRecord[],
     invites: readonly InviteRecord[],
-  ) => Promise<void>
+  ) => Promise<'created' | 'conflict'>
+  // Replaces the code of every seat nobody took yet and names those seats.
+  reissueInvites: (
+    orderId: string,
+    invites: readonly Pick<InviteRecord, 'participantId' | 'codeDigest'>[],
+  ) => Promise<readonly string[]>
   readSnapshot: (orderId: string) => Promise<OrderSnapshot | undefined>
   findOrderByBooking: (merchantId: string, bookingRef: string) => Promise<OrderRecord | undefined>
   findInvite: (codeDigest: string) => Promise<InviteRecord | undefined>
   redeemInvite: (codeDigest: string, atSeconds: number) => Promise<InviteRecord | undefined>
-  setParticipantAddress: (orderId: string, participantId: string, address: string) => Promise<void>
+  // False once an attempt is live, because its plans already name the previous address.
+  setParticipantAddress: (
+    orderId: string,
+    participantId: string,
+    address: string,
+  ) => Promise<boolean>
   expireLapsedAttempts: (channel: string, ledgerTimeSeconds: number) => Promise<void>
   openAttempt: (
     attempt: AttemptRecord,
     plans: readonly PlanRecord[],
-  ) => Promise<'opened' | 'conflict'>
+    expectedVersion: number,
+  ) => Promise<'opened' | 'conflict' | 'stale'>
   saveApproval: (approval: ApprovalRecord) => Promise<'stored' | 'duplicate'>
   releaseForPublish: (
     attemptId: string,
