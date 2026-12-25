@@ -14,10 +14,11 @@ export type FlowHeroProps = {
 
 const rows = [64, 148, 232]
 const backupRows = [64, 232]
+// Wires start past the amounts so a line never crosses the text.
 const curves = [
-  'M 104 64 C 236 64, 268 148, 372 148',
-  'M 104 148 L 372 148',
-  'M 104 232 C 236 232, 268 148, 372 148',
+  'M 254 64 C 320 64, 306 148, 372 148',
+  'M 254 148 L 372 148',
+  'M 254 232 C 320 232, 306 148, 372 148',
 ]
 
 function Wire({ path, index, settled }: { path: string; index: number; settled: boolean }) {
