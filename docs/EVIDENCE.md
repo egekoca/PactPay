@@ -55,7 +55,7 @@ public addresses and hashes.
 
 ## Application evidence without a network
 
-`npm run check` runs 146 Node tests and 13 SQL constraint cases.
+`npm run check` runs 151 Node tests and 13 SQL constraint cases.
 
 | Question | Reproducible evidence | Limit |
 | --- | --- | --- |

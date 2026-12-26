@@ -117,7 +117,7 @@ async function checkScreens(browser, width, errors) {
     if (request.url().endsWith('/v1/invites/redeem')) exchanges++
   })
   await page.goto(`${base}/#code=${encodeURIComponent(code)}`, { waitUntil: 'domcontentloaded' })
-  const booking = page.getByRole('heading', { name: `LISBON-${width}` })
+  const booking = page.getByText(`LISBON-${width}`, { exact: true })
   await booking.waitFor()
   assert.ok(!page.url().includes(code), 'Remove the invite from the address bar')
   await page.reload({ waitUntil: 'domcontentloaded' })

@@ -40,3 +40,10 @@ export function windowLabel(startSeconds: number, endSeconds: number, language: 
   })
   return `${format.format(new Date(startSeconds * 1000))} - ${format.format(new Date(endSeconds * 1000))}`
 }
+
+export function momentLabel(seconds: number, language: Language): string {
+  return new Intl.DateTimeFormat(language === 'tr' ? 'tr-TR' : 'en-GB', {
+    dateStyle: 'long',
+    timeStyle: 'short',
+  }).format(new Date(seconds * 1000))
+}

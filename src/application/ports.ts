@@ -63,6 +63,7 @@ export type SettlementRecord = Readonly<{
   ledgerSequence: number
   creditedAmount: string
 }>
+export type RecordedSettlement = SettlementRecord & Readonly<{ confirmedAtSeconds: number }>
 export type InviteRecord = Readonly<{
   orderId: string
   participantId: string
@@ -82,7 +83,7 @@ export type OrderSnapshot = Readonly<{
   attempt: AttemptRecord | undefined
   plans: readonly PlanRecord[]
   approvals: readonly ApprovalRecord[]
-  settlement: SettlementRecord | undefined
+  settlement: RecordedSettlement | undefined
   refund: RefundRecord | undefined
 }>
 

@@ -1,0 +1,354 @@
+.pp .token {
+  flex: none;
+  width: 1.35em;
+  height: 1.35em;
+  border-radius: 50%;
+}
+.pp .plainToken {
+  display: inline-grid;
+  place-items: center;
+  background: var(--pp-gray);
+  color: var(--pp-ink);
+  font: 700 0.65em / 1 var(--pp-heading);
+}
+.pp .plainToken.token {
+  width: 2.08em;
+  height: 2.08em;
+}
+.pp .money {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  font-weight: 700;
+}
+.pp .money.total {
+  display: flex;
+  font-size: clamp(1.625rem, 4vw, 2.75rem);
+  margin: var(--pp-s3) 0;
+}
+.pp .money.ofWhole {
+  font-size: clamp(1.25rem, 2.4vw, 1.75rem);
+}
+.pp .money.total .token {
+  width: 1em;
+  height: 1em;
+}
+.pp .money.total .plainToken {
+  width: 1.54em;
+  height: 1.54em;
+}
+
+.pp .avatar {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.pp .person {
+  display: flex;
+  align-items: center;
+  gap: var(--pp-s3);
+  min-width: 0;
+}
+.pp .person strong,
+.pp .person .address {
+  display: block;
+}
+.pp .paidShare {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--pp-s2) var(--pp-s4);
+}
+.pp .roster li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.pp .flowFace {
+  clip-path: circle(24px at 24px 24px);
+}
+.pp .merchantArt {
+  clip-path: inset(0 round 13px);
+}
+
+.pp .cover {
+  display: block;
+  width: calc(100% + 2 * var(--pp-s6));
+  max-width: none;
+  height: auto;
+  max-height: 240px;
+  margin: calc(-1 * var(--pp-s6)) calc(-1 * var(--pp-s6)) var(--pp-s4);
+  border-radius: 19px 19px 0 0;
+  object-fit: cover;
+  object-position: center 90%;
+}
+.pp .card h1 {
+  margin-top: 0;
+}
+.pp .card .bookingName {
+  margin: 0;
+}
+.pp .bookingRef {
+  margin: 0;
+}
+.pp .bookingRef + h2 {
+  margin-top: var(--pp-s4);
+}
+.pp .card a {
+  color: var(--pp-ink);
+  text-underline-offset: 4px;
+}
+.pp .totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pp-s4) var(--pp-s12);
+  margin: var(--pp-s4) 0 0;
+}
+.pp .totals dd {
+  margin: 0;
+  font: 700 1.5rem / 1.3 var(--pp-heading);
+}
+
+.pp .shelf {
+  max-width: 1200px;
+  margin-inline: auto;
+  padding: var(--pp-s8) var(--pp-s6) var(--pp-s2);
+}
+.pp .shelf h2 {
+  margin: 0 0 var(--pp-s4);
+}
+.pp .choices {
+  margin: var(--pp-s4) 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.pp .choices legend {
+  padding: 0 0 var(--pp-s2);
+  font-size: 0.875rem;
+  color: var(--pp-muted);
+}
+.pp .tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--pp-s3);
+}
+.pp .shelf .tiles {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.pp .tokenChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pp-s2);
+}
+.pp .tile {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--pp-line);
+  border-radius: var(--pp-control);
+  background: var(--pp-surface);
+  color: var(--pp-ink);
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+}
+.pp .tokenTile {
+  display: flex;
+  align-items: center;
+  gap: var(--pp-s1);
+  min-height: 48px;
+  padding: 0 var(--pp-s3);
+  font-size: 1rem;
+}
+.pp .tile:hover {
+  border-color: var(--pp-ink);
+}
+.pp .tile > span:last-child {
+  display: block;
+  padding: var(--pp-s2);
+}
+.pp .tileArt {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.pp .tile input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.pp .tile:has(input:checked) {
+  border-color: var(--pp-red);
+  box-shadow: 0 0 0 1px var(--pp-red);
+}
+.pp .tile:has(input:focus-visible) {
+  outline: 3px solid var(--pp-red-hover);
+  outline-offset: 3px;
+}
+
+.pp .card.preview {
+  align-self: start;
+  margin-top: 0;
+}
+.pp .preview h2 {
+  margin: 0;
+}
+.pp .preview h3 {
+  margin: var(--pp-s6) 0 var(--pp-s3);
+  font-size: 1.125rem;
+}
+.pp .another {
+  margin-top: var(--pp-s4);
+}
+.pp .another summary {
+  padding: var(--pp-s3) 0;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pp .invoice {
+  position: relative;
+  margin-bottom: var(--pp-s6);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+}
+.pp .invoice::after {
+  position: absolute;
+  right: -1px;
+  bottom: -9px;
+  left: -1px;
+  height: 10px;
+  background:
+    conic-gradient(from -45deg at bottom, var(--pp-surface) 90deg, transparent 0) 0 0 / 20px 10px;
+  content: "";
+}
+.pp .invoiceHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pp-s4);
+  padding-bottom: var(--pp-s4);
+  border-bottom: 2px solid var(--pp-ink);
+}
+.pp .stamp {
+  padding: 4px 12px;
+  border: 3px solid var(--pp-red);
+  border-radius: 6px;
+  color: var(--pp-red-hover);
+  font: 700 1.125rem / 1.3 var(--pp-heading);
+  transform: rotate(-5deg);
+}
+.pp .stamp[data-refunded="true"] {
+  border-color: var(--pp-muted);
+  color: var(--pp-muted);
+}
+.pp .invoice h2 {
+  margin: var(--pp-s4) 0;
+}
+.pp .invoiceFor {
+  display: flex;
+  align-items: center;
+  gap: var(--pp-s4);
+}
+.pp .thumb {
+  width: 120px;
+  height: 50px;
+  flex: none;
+  border-radius: 8px;
+}
+.pp .invoiceFor dl,
+.pp .invoiceFor dd {
+  margin: 0;
+}
+.pp .invoiceFor dt {
+  font-weight: 700;
+}
+.pp .invoiceFor dd {
+  color: var(--pp-muted);
+  font-size: 0.875rem;
+}
+.pp .lines {
+  width: 100%;
+  margin-top: var(--pp-s6);
+  border-collapse: collapse;
+}
+.pp .lines :is(th, td) {
+  padding: var(--pp-s3) 0;
+  text-align: left;
+}
+.pp .lines :is(th, td):last-child:not(:first-child) {
+  text-align: right;
+}
+.pp .lines thead th {
+  padding-top: 0;
+  color: var(--pp-muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.pp .lines tbody tr {
+  border-top: 1px solid var(--pp-line);
+}
+.pp .lines tfoot tr {
+  border-top: 2px solid var(--pp-ink);
+  border-bottom: 1px dashed var(--pp-gray);
+  font-size: 1.25rem;
+}
+.pp .invoice .actions {
+  align-items: center;
+  gap: var(--pp-s4);
+}
+.pp .lines .money {
+  white-space: nowrap;
+}
+
+@media (max-width: 800px) {
+  .pp .lines .address {
+    font-size: 0.6875rem;
+    white-space: nowrap;
+  }
+  .pp .lines tfoot tr {
+    font-size: 1.125rem;
+  }
+  .pp .shelf {
+    padding: var(--pp-s6) var(--pp-s4) 0;
+  }
+  .pp .shelf .tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--pp-s2);
+  }
+  .pp .cover {
+    width: calc(100% + 2 * var(--pp-s4));
+    max-height: 150px;
+    margin: calc(-1 * var(--pp-s4)) calc(-1 * var(--pp-s4)) var(--pp-s4);
+  }
+  .pp .tile > span:last-child {
+    padding: var(--pp-s2) 2px;
+    font-size: 0.875rem;
+  }
+}
+@media print {
+  body:has(.invoice) :is(.bar, .sheet > div > :not(.invoice), .invoice .actions) {
+    display: none;
+  }
+  .pp,
+  .pp main,
+  .pp .sheet {
+    display: block;
+    min-height: 0;
+    padding: 0;
+    background: white;
+  }
+  .pp .invoice {
+    border: 0;
+    box-shadow: none;
+    print-color-adjust: exact;
+  }
+}

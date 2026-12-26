@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import { type OpenTrialWallets, trialGuests } from '../contracts/trial.ts'
 import type { OrderView, PlanView } from '../contracts/view.ts'
+import { Avatar } from './components/Avatar.tsx'
+import { BookingTitle } from './components/Booking.tsx'
 import { Countdown } from './components/Countdown.tsx'
 import { SigningFacts } from './components/Facts.tsx'
 import { Failure } from './components/Failure.tsx'
 import { ReceiptCard } from './components/Receipt.tsx'
 import { RefundPanel } from './components/Refund.tsx'
 import { StatusLine, stageLabel } from './components/Status.tsx'
+import { Money } from './components/Token.tsx'
 import type { Language, Phrases } from './copy.ts'
 import { formatAmount } from './format.ts'
 import { type TrialPhrases, trialCopy } from './trialCopy.ts'
@@ -66,14 +69,20 @@ function Guests({ trial, text, phrases, language, order, plan }: OrderScope) {
         {trialGuests.map((guest) => {
           const leg = plan.legs.find((entry) => entry.payerId === guest)
           const signed = plan.signedBy.includes(guest)
-          const name = order.participants.find((entry) => entry.id === guest)?.displayName ?? guest
+          const seat = order.participants.findIndex((entry) => entry.id === guest)
+          const name = order.participants[seat]?.displayName ?? guest
           const amount = formatAmount(leg?.targetAmount ?? '0', language)
           return (
             <li key={guest}>
-              <span>
-                <strong>{name}</strong>
-                <span className="note trialBalance">
-                  {trial.balances ? `${formatAmount(trial.balances[guest], language)} PPUSD` : '-'}
+              <span className="person">
+                <Avatar seat={seat} />
+                <span>
+                  <strong>{name}</strong>
+                  <span className="note trialBalance">
+                    {trial.balances
+                      ? `${formatAmount(trial.balances[guest], language)} PPUSD`
+                      : '-'}
+                  </span>
                 </span>
               </span>
               {leg ? (
@@ -160,11 +169,17 @@ function Merchant(scope: OrderScope) {
   const paid = order.status === 'PAID'
   return (
     <section className="card">
+      <BookingTitle bookingRef={order.bookingRef} phrases={phrases} level="h2" />
       <h2>{text.merchantTitle}</h2>
-      <StatusLine stage={stageLabel(phrases, order.stage, paid)} />
-      <p className="money total">
-        {`${formatAmount(order.settledAmount, language)} / ${formatAmount(order.targetTotalAmount, language)} PPUSD`}
-      </p>
+      <StatusLine stage={stageLabel(phrases, order)} />
+      <Money
+        amount={order.settledAmount}
+        of={order.targetTotalAmount}
+        asset={order.targetAssetLabel}
+        network={order.network}
+        language={language}
+        size="large"
+      />
       {trial.balances ? (
         <p className="note">
           {`${text.merchantBalance}: ${formatAmount(trial.balances.merchant, language)} PPUSD`}
@@ -196,7 +211,7 @@ function Room(props: View) {
         <Merchant {...scope} />
         {order.receipt ? (
           <>
-            <ReceiptCard receipt={order.receipt} phrases={phrases} language={language} />
+            <ReceiptCard order={order} phrases={phrases} language={language} />
             <SecondCollection trial={trial} text={text} />
             <RefundPanel
               order={order}

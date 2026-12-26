@@ -4,6 +4,8 @@ import type { EvidenceCheck } from '../contracts/evidence.ts'
 import type { DrawQr } from '../contracts/qr.ts'
 import type { FundTestAccount, OpenTestMerchant, OpenTrialWallets } from '../contracts/trial.ts'
 import type { WalletSigner } from '../contracts/wallet.ts'
+import type { BookingKind } from './bookingKind.ts'
+import { KindShelf } from './components/Booking.tsx'
 import { Evidence } from './components/Evidence.tsx'
 import { Failure } from './components/Failure.tsx'
 import { FlowHero } from './components/FlowHero.tsx'
@@ -16,6 +18,7 @@ import { useEntry } from './useEntry.ts'
 import { useNarrowViewport } from './useViewport.ts'
 import '../../design/pactpay.css'
 import './app.css'
+import './visuals.css'
 
 export type AppProps = {
   openTrialWallets: OpenTrialWallets
@@ -102,12 +105,14 @@ function JoinScreen({
   onJoin,
   onTrial,
   onExample,
+  onKind,
   demoOrderId,
   message,
 }: {
   phrases: Phrases
   check: EvidenceCheck
   language: Language
+  onKind: (kind: BookingKind) => void
   onJoin: (code: string) => void
   onTrial: () => void
   onExample: () => void
@@ -118,7 +123,7 @@ function JoinScreen({
   const record = records[variant]
   const nodes = Array.from({ length: record.payers }, (_, index) => ({
     id: String(index),
-    label: String(index + 1),
+    seat: index,
     amount: record.share,
     source: `Plan ${variant}`,
   }))
@@ -132,6 +137,7 @@ function JoinScreen({
         nodes={nodes}
         settled={false}
       />
+      <KindShelf phrases={phrases} onKind={onKind} />
       <div className="sheet joinSheet">
         <JoinForm
           phrases={phrases}
@@ -193,6 +199,8 @@ type ScreensProps = AppProps & {
   language: Language
   phrases: Phrases
   onTrial: () => void
+  kind: BookingKind
+  onKind: (kind: BookingKind) => void
 }
 
 function Screens({
@@ -207,6 +215,8 @@ function Screens({
   language,
   phrases,
   onTrial,
+  kind,
+  onKind,
 }: ScreensProps) {
   const entry = useEntry(initialCode)
   if (screen === 'trial')
@@ -221,6 +231,7 @@ function Screens({
         drawQr={drawQr}
         wallet={wallet}
         onTrial={onTrial}
+        initialKind={kind}
       />
     )
   if (entry.room)
@@ -243,6 +254,7 @@ function Screens({
       onJoin={entry.join}
       onTrial={onTrial}
       onExample={entry.observe}
+      onKind={onKind}
       demoOrderId={entry.demoOrderId}
       message={entry.message}
     />
@@ -252,6 +264,7 @@ function Screens({
 export function App(props: AppProps) {
   const [language, setLanguage] = useState<Language>(initialLanguage)
   const [screen, setScreen] = useState<Screen>(initialScreen)
+  const [kind, setKind] = useState<BookingKind>('stay')
   useEffect(() => {
     document.documentElement.lang = language
   }, [language])
@@ -276,6 +289,12 @@ export function App(props: AppProps) {
           language={language}
           phrases={phrases}
           onTrial={() => setScreen('trial')}
+          kind={kind}
+          onKind={(next) => {
+            setKind(next)
+            setScreen('merchant')
+            window.scrollTo(0, 0)
+          }}
         />
       </main>
     </div>

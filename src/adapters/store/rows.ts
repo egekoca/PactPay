@@ -6,8 +6,8 @@ import type {
   ParticipantRecord,
   PlanRecord,
   PublishJob,
+  RecordedSettlement,
   RefundRecord,
-  SettlementRecord,
 } from '../../application/ports.ts'
 import { networkSchema } from '../../contracts/asset.ts'
 import { planVariantSchema } from '../../contracts/order.ts'
@@ -19,6 +19,8 @@ import type { SqlRow } from './sql.ts'
 const text = (value: unknown): string => (typeof value === 'string' ? value : String(value ?? ''))
 const maybeText = (value: unknown): string | undefined =>
   value === null || value === undefined ? undefined : text(value)
+const seconds = (value: unknown): number =>
+  Math.floor(new Date(value instanceof Date ? value : text(value)).getTime() / 1000)
 const count = (value: unknown): number => Number(value ?? 0)
 const maybeCount = (value: unknown): number | undefined =>
   value === null || value === undefined ? undefined : count(value)
@@ -99,7 +101,7 @@ export function toApproval(row: SqlRow): ApprovalRecord {
   }
 }
 
-export function toSettlement(row: SqlRow): SettlementRecord {
+export function toSettlement(row: SqlRow): RecordedSettlement {
   return {
     orderId: text(row.order_id),
     attemptId: text(row.attempt_id),
@@ -107,6 +109,7 @@ export function toSettlement(row: SqlRow): SettlementRecord {
     transactionHash: text(row.tx_hash),
     ledgerSequence: count(row.ledger),
     creditedAmount: formatUnits(BigInt(text(row.credited_units))),
+    confirmedAtSeconds: seconds(row.confirmed_at),
   }
 }
 

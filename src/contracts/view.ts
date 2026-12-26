@@ -42,6 +42,7 @@ export const receiptViewSchema = z.object({
   network: networkSchema,
   transactionHash: z.string(),
   ledgerSequence: z.number().int(),
+  confirmedAtSeconds: z.number().int(),
   destination: accountIdSchema,
   assetLabel: z.string(),
   creditedAmount: decimalAmountSchema,

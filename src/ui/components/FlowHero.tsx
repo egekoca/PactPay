@@ -1,8 +1,9 @@
 import { AuroraField } from '../../brand/aurora/AuroraField.tsx'
 import type { Language, Phrases } from '../copy.ts'
 import { formatAmount } from '../format.ts'
+import { avatarSource } from './Avatar.tsx'
 
-export type FlowNode = Readonly<{ id: string; label: string; amount: string; source: string }>
+export type FlowNode = Readonly<{ id: string; seat: number; amount: string; source: string }>
 export type FlowHeroProps = {
   phrases: Phrases
   language: Language
@@ -48,9 +49,14 @@ function Node({
   return (
     <g className="flowNode" style={{ animationDelay: `${top * 0.002}s` }}>
       <circle className="flowDot" cx="64" cy={top} r="26" />
-      <text className="flowInitial" x="64" y={top + 6} textAnchor="middle">
-        {node.label.slice(0, 1).toLocaleUpperCase('tr')}
-      </text>
+      <image
+        className="flowFace"
+        href={avatarSource(node.seat)}
+        x="40"
+        y={top - 24}
+        width="48"
+        height="48"
+      />
       <text className="flowAmount" x="104" y={top - 4}>
         {`${formatAmount(node.amount, language)} ${unit}`}
       </text>
@@ -95,11 +101,19 @@ export function FlowHero({ phrases, language, unit, total, nodes, settled }: Flo
           ))}
           <circle className="junction" cx="372" cy="148" r="9" />
           <g className="merchant">
-            <rect x="398" y="102" width="232" height="92" rx="18" />
-            <text className="merchantLabel" x="418" y="134">
+            <rect x="390" y="42" width="240" height="212" rx="20" />
+            <image
+              className="merchantArt"
+              href="/art/stay.svg"
+              x="398"
+              y="50"
+              width="224"
+              height="94"
+            />
+            <text className="merchantLabel" x="410" y="182">
               {phrases.merchantReceives}
             </text>
-            <text className="merchantTotal" x="418" y="172">
+            <text className="merchantTotal" x="410" y="222">
               {`${formatAmount(total, language)} ${unit}`}
             </text>
           </g>

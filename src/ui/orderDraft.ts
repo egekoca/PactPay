@@ -1,8 +1,10 @@
 import { decimalAmountSchema } from '../contracts/asset.ts'
 import { type CreateOrderInput, createOrderSchema } from '../contracts/order.ts'
+import type { BookingKind } from './bookingKind.ts'
 
 export type DraftGuest = Readonly<{ id: string; name: string }>
 export type OrderDraft = Readonly<{
+  kind: BookingKind
   destination: string
   issuer: string
   assetCode: string
@@ -19,6 +21,7 @@ const decimals = 7
 const backupWindowSeconds = 900
 
 export const defaultDraft: OrderDraft = {
+  kind: 'stay',
   destination: '',
   issuer: '',
   assetCode: nativeCode,

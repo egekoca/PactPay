@@ -1,3 +1,4 @@
+import type { OrderView } from '../../contracts/view.ts'
 import type { Phrases } from '../copy.ts'
 
 export type StatusKind = 'signed' | 'waiting' | 'paid' | 'failed'
@@ -21,8 +22,11 @@ export function StatusLine({ stage }: { stage: Stage }) {
   )
 }
 
-export function stageLabel(phrases: Phrases, stage: string | undefined, paid: boolean): Stage {
-  if (paid) return { kind: 'paid', label: phrases.paid, note: phrases.paidNote }
+export function stageLabel(phrases: Phrases, order: OrderView): Stage {
+  const { stage } = order
+  if (order.refund?.state === 'CONFIRMED')
+    return { kind: 'signed', label: phrases.refunded, note: phrases.refundedNote }
+  if (order.status === 'PAID') return { kind: 'paid', label: phrases.paid, note: phrases.paidNote }
   if (stage === 'SUBMITTED' || stage === 'UNKNOWN') {
     return { kind: 'waiting', label: phrases.checking, note: phrases.waitingNote }
   }

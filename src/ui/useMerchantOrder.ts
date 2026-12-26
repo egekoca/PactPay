@@ -4,6 +4,7 @@ import type { FundTestAccount } from '../contracts/trial.ts'
 import type { OrderView } from '../contracts/view.ts'
 import type { WalletSigner } from '../contracts/wallet.ts'
 import { createApi, parseJson } from './api.ts'
+import { newBookingRef } from './bookingKind.ts'
 import type { Phrases } from './copy.ts'
 import { failureText } from './failureText.ts'
 import { type OrderDraft, toOrder } from './orderDraft.ts'
@@ -62,7 +63,7 @@ export function useMerchantOrder(
     }
   }
   const create = async (key: string, draft: OrderDraft) => {
-    const order = toOrder(draft, `LIS-${Date.now().toString(36).toUpperCase()}`)
+    const order = toOrder(draft, newBookingRef(draft.kind, Date.now()))
     if (!order) return phrases.checkFields
     const session = key
       ? await merchantApi.merchantSession(key)

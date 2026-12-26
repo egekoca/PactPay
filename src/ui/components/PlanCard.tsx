@@ -3,9 +3,9 @@ import type { LegView, OrderView, PlanView } from '../../contracts/view.ts'
 import type { Language, Phrases } from '../copy.ts'
 import { formatAmount, unitOf } from '../format.ts'
 import { useCountUp } from '../useCountUp.ts'
-import { useTilt } from '../useTilt.ts'
 import { Countdown } from './Countdown.tsx'
 import { SigningFacts } from './Facts.tsx'
+import { Money } from './Token.tsx'
 
 export type PlanCardProps = {
   order: OrderView
@@ -14,6 +14,7 @@ export type PlanCardProps = {
   language: Language
   viewerId: string | undefined
   busy: boolean
+  pending: boolean
   onSign: (variant: PlanVariant, bodyHash: string) => void
 }
 
@@ -28,9 +29,13 @@ function ShareAmount({
 }) {
   const counted = useCountUp(leg.targetAmount)
   return (
-    <p className="money total">
-      {`${formatAmount(counted, language)} ${unitOf(order.targetAssetLabel)}`}
-    </p>
+    <Money
+      amount={counted}
+      asset={order.targetAssetLabel}
+      network={order.network}
+      language={language}
+      size="large"
+    />
   )
 }
 
@@ -104,20 +109,16 @@ export function PlanCard({
   language,
   viewerId,
   busy,
+  pending,
   onSign,
 }: PlanCardProps) {
   const myLeg = plan.legs.find((entry) => entry.payerId === viewerId)
   const alreadySigned = viewerId !== undefined && plan.signedBy.includes(viewerId)
   const primary = plan.variant === 'A'
-  const tilt = useTilt()
   return (
     <section
-      className={primary ? 'card plan lift' : 'card plan lift muted'}
+      className={primary ? 'card plan' : 'card plan muted'}
       aria-labelledby={`plan-${plan.variant}`}
-      ref={tilt.ref}
-      style={tilt.style}
-      onPointerMove={tilt.onPointerMove}
-      onPointerLeave={tilt.onPointerLeave}
     >
       <header className="planHead">
         <h2 id={`plan-${plan.variant}`}>{`Plan ${plan.variant}`}</h2>
@@ -139,7 +140,9 @@ export function PlanCard({
           disabled={busy || alreadySigned || !plan.open || !plan.bodyHash}
           onClick={() => plan.bodyHash && onSign(plan.variant, plan.bodyHash)}
         >
-          {signLabel(phrases, alreadySigned, myLeg, order, language)}
+          {pending
+            ? phrases.approveInWallet
+            : signLabel(phrases, alreadySigned, myLeg, order, language)}
         </button>
       ) : null}
     </section>

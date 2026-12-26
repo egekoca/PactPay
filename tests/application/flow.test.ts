@@ -40,6 +40,7 @@ test('Three payers fund one booking and exactly one receipt is produced', async 
   const settled = await snapshotOf(harness, orderId)
   assert.equal(settled.order.status, 'PAID')
   assert.equal(settled.settlement?.creditedAmount, '300.0000000')
+  assert.ok(Math.abs((settled.settlement?.confirmedAtSeconds ?? 0) - Date.now() / 1000) < 60)
   assert.equal(settled.settlement?.variant, 'A')
   assert.equal(settled.attempt?.stage, 'SETTLED')
   assert.equal(

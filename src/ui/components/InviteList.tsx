@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { DrawQr, QrDrawing } from '../../contracts/qr.ts'
 import type { OrderView } from '../../contracts/view.ts'
 import type { Phrases } from '../copy.ts'
+import { Avatar } from './Avatar.tsx'
 
 type Invite = Readonly<{ participantId: string; code: string }>
 type InviteRowProps = { name: string; link: string; phrases: Phrases; drawQr: DrawQr }
@@ -64,15 +65,18 @@ export function InviteList({ invites, order, phrases, origin, drawQr }: InviteLi
       <p className="note">{phrases.invitesNote}</p>
       <ul className="roster invites">
         {invites.map(({ participantId, code }) => {
-          const guest = order?.participants.find((entry) => entry.id === participantId)
+          const seat = order?.participants.findIndex((entry) => entry.id === participantId) ?? 0
+          const guest = order?.participants[seat]
           const name = guest?.displayName ?? participantId
           const link = `${origin}/#code=${encodeURIComponent(code)}`
           return (
             <li key={participantId}>
-              <strong>{name}</strong>
-              {guest?.address ? (
-                <span className="note">{phrases.joined}</span>
-              ) : (
+              <span className="person">
+                <Avatar seat={seat} />
+                <strong>{name}</strong>
+                {guest?.address ? <span className="note">{phrases.joined}</span> : null}
+              </span>
+              {guest?.address ? null : (
                 <InviteRow name={name} link={link} phrases={phrases} drawQr={drawQr} />
               )}
             </li>

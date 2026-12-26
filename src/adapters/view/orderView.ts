@@ -54,6 +54,7 @@ function receiptView(snapshot: OrderSnapshot, config: StellarConfig): ReceiptVie
     network: config.network,
     transactionHash: settlement.transactionHash,
     ledgerSequence: settlement.ledgerSequence,
+    confirmedAtSeconds: settlement.confirmedAtSeconds,
     destination: snapshot.order.terms.destination,
     assetLabel: assetLabel(snapshot.order.terms.targetAsset),
     creditedAmount: settlement.creditedAmount,

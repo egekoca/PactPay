@@ -3,6 +3,8 @@ import type { FundTestAccount } from '../contracts/trial.ts'
 import type { OrderView } from '../contracts/view.ts'
 import type { WalletSigner } from '../contracts/wallet.ts'
 import type { Api } from './api.ts'
+import { Avatar } from './components/Avatar.tsx'
+import { BookingTitle } from './components/Booking.tsx'
 import { Failure } from './components/Failure.tsx'
 import { PlanCard } from './components/PlanCard.tsx'
 import { ReceiptCard } from './components/Receipt.tsx'
@@ -53,28 +55,57 @@ function BalanceWarning({
 
 function WalletPanel({
   signing,
+  seat,
   phrases,
   children,
 }: {
   signing: Signing
+  seat: number
   phrases: Phrases
   children: ReactNode
 }) {
   return (
     <section className="card">
-      <h2>{phrases.yourShare}</h2>
+      <h2 className="person">
+        <Avatar seat={seat} />
+        {phrases.yourShare}
+      </h2>
       {signing.connection ? (
         <p className="address">
           {phrases.connected} · {shortAddress(signing.connection.address)}
         </p>
       ) : (
         <button type="button" className="primary" onClick={signing.connect}>
-          {phrases.connectWallet}
+          {signing.pending === 'connect' ? phrases.approveInWallet : phrases.connectWallet}
         </button>
       )}
       <Failure message={signing.message} />
       {children}
     </section>
+  )
+}
+
+function Overview({
+  order,
+  phrases,
+  language,
+}: {
+  order: OrderView
+  phrases: Phrases
+  language: Language
+}) {
+  const stage = stageLabel(phrases, order)
+  return (
+    <div>
+      <header className="card">
+        <BookingTitle bookingRef={order.bookingRef} phrases={phrases} level="h1" />
+        <StatusLine stage={stage} />
+        {order.stage === 'UNKNOWN' ? <p className="note">{phrases.unknownOutcome}</p> : null}
+        <Totals order={order} phrases={phrases} language={language} />
+      </header>
+      <Roster order={order} phrases={phrases} language={language} />
+      <ReceiptCard order={order} phrases={phrases} language={language} />
+    </div>
   )
 }
 
@@ -93,21 +124,9 @@ export function PaymentRoom({
   const readiness = useReadiness({ api, orderId, address, fundTestAccount })
   if (!order) return <p className="note">{phrases.loading}</p>
   const observing = order.viewerRole === 'observer'
-  const stage = stageLabel(phrases, order.stage, order.status === 'PAID')
   return (
     <div className="sheet">
-      <div>
-        <header className="card">
-          <h1>{order.bookingRef}</h1>
-          <StatusLine stage={stage} />
-          {order.stage === 'UNKNOWN' ? <p className="note">{phrases.unknownOutcome}</p> : null}
-          <Totals order={order} phrases={phrases} language={language} />
-        </header>
-        <Roster order={order} phrases={phrases} />
-        {order.receipt ? (
-          <ReceiptCard receipt={order.receipt} phrases={phrases} language={language} />
-        ) : null}
-      </div>
+      <Overview order={order} phrases={phrases} language={language} />
       <div>
         {observing ? (
           <section className="card">
@@ -116,7 +135,11 @@ export function PaymentRoom({
             </p>
           </section>
         ) : (
-          <WalletPanel signing={signing} phrases={phrases}>
+          <WalletPanel
+            signing={signing}
+            phrases={phrases}
+            seat={order.participants.findIndex((entry) => entry.id === order.viewerId)}
+          >
             <BalanceWarning readiness={readiness} order={order} phrases={phrases} />
           </WalletPanel>
         )}
@@ -129,6 +152,7 @@ export function PaymentRoom({
             language={language}
             viewerId={order.viewerId}
             busy={signing.busy}
+            pending={signing.pending === plan.variant}
             onSign={signing.sign}
           />
         ))}

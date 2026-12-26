@@ -17,6 +17,8 @@ export type Signing = Readonly<{
   connection: WalletConnection | undefined
   message: string
   busy: boolean
+  // What the wallet window is asking for right now. The page itself does not change meanwhile.
+  pending: 'connect' | PlanVariant | undefined
   connect: () => void
   sign: (variant: PlanVariant, bodyHash: string) => void
 }>
@@ -66,12 +68,18 @@ export function useSigning(scope: SigningScope): Signing {
   const [connection, setConnection] = useState<WalletConnection | undefined>(undefined)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState<Signing['pending']>()
 
   const connect = useCallback(async () => {
     setMessage('')
-    const opened = await openWallet({ api, orderId, participantId, wallet, phrases })
-    setMessage(opened.message)
-    if (opened.connection) setConnection(opened.connection)
+    setPending('connect')
+    try {
+      const opened = await openWallet({ api, orderId, participantId, wallet, phrases })
+      setMessage(opened.message)
+      if (opened.connection) setConnection(opened.connection)
+    } finally {
+      setPending(undefined)
+    }
   }, [api, orderId, participantId, phrases, wallet])
 
   const runSign = useCallback(
@@ -87,10 +95,12 @@ export function useSigning(scope: SigningScope): Signing {
         return
       }
       setBusy(true)
+      setPending(variant)
       setMessage('')
       try {
         setMessage(await runSign(variant, bodyHash, connection.address))
       } finally {
+        setPending(undefined)
         setBusy(false)
       }
     },
@@ -101,6 +111,7 @@ export function useSigning(scope: SigningScope): Signing {
     connection,
     message,
     busy,
+    pending,
     connect: () => void connect(),
     sign: (variant, bodyHash) => void sign(variant, bodyHash),
   }
